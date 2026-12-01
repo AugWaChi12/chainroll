@@ -1,0 +1,61 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint, typecheck & unit tests
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm --filter @chainroll/web test
+
+  deploy-production:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && vars.ENABLE_AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy to production host
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            cd /opt/chainroll
+            if [ ! -d .git ]; then
+              echo "/opt/chainroll is not a git repository; initialize git remote first." >&2
+              exit 1
+            fi
+            git pull --ff-only
+            if docker image inspect chainroll-web:latest >/dev/null 2>&1; then
+              docker tag chainroll-web:latest chainroll-web:previous
+              echo "previous" > .last_deploy
+            fi
+            docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --build web
+            docker tag chainroll-web:latest "chainroll-web:${{ github.sha }}"
+            docker compose -f deploy/docker-compose.prod.yml --env-file .env exec -T web node -e "process.exit(0)"

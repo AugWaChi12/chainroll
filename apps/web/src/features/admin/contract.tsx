@@ -10,7 +10,16 @@ import {
   wagmiConfig,
 } from '@/features/wallet'
 import { chainRollAbi } from '@chainroll/contracts'
-import { Badge, Button, Input, KPIGrid, KPIStat, PageHeader, RebateLabel, TxHash } from '@chainroll/ui'
+import {
+  Badge,
+  Button,
+  Input,
+  KPIGrid,
+  KPIStat,
+  PageHeader,
+  RebateLabel,
+  TxHash,
+} from '@chainroll/ui'
 import { Check, Lock, Pause, Play, RefreshCw, ShieldCheck, UserPlus, UserX } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { useReducer, useState } from 'react'
@@ -19,8 +28,7 @@ import { useReadContracts } from 'wagmi'
 import { waitForTransactionReceipt, writeContract } from 'wagmi/actions'
 import { recordAudit } from './audit-store'
 
-const DEFAULT_ADMIN_ROLE: Hex =
-  '0x0000000000000000000000000000000000000000000000000000000000000000'
+const DEFAULT_ADMIN_ROLE: Hex = '0x0000000000000000000000000000000000000000000000000000000000000000'
 const CURATOR_ROLE: Hex = keccak256(stringToHex('CURATOR_ROLE'))
 const CONFIRM_WORD = 'ChainRoll'
 
@@ -85,11 +93,7 @@ export function AdminContract() {
   const isAdmin = Boolean(address && state.data?.[4]?.result)
   const isCurator = Boolean(address && state.data?.[5]?.result)
 
-  const runContractWrite = async (
-    actionName: string,
-    detail: string,
-    call: () => Promise<Hex>,
-  ) => {
+  const runContractWrite = async (actionName: string, detail: string, call: () => Promise<Hex>) => {
     if (!address || !chainRollContract) return
     dispatch({ type: 'reset' })
     try {

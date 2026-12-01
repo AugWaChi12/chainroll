@@ -2,26 +2,24 @@
 
 import { FILM_STOCKS, useStockName } from '@/features/film'
 import { ConnectSheet, useWallet } from '@/features/wallet'
+import { Button, EmptyState, RebateLabel, TxHash, cn, truncateHash } from '@chainroll/ui'
 import {
-  Button,
-  EmptyState,
-  RebateLabel,
-  TxHash,
-  cn,
-  truncateHash,
-} from '@chainroll/ui'
-import { Aperture, Check, Flag, Gavel, Heart, Loader2, Search, Share2, Sparkles, X } from 'lucide-react'
+  Aperture,
+  Check,
+  Flag,
+  Gavel,
+  Heart,
+  Loader2,
+  Search,
+  Share2,
+  Sparkles,
+  X,
+} from 'lucide-react'
 import type { Route } from 'next'
 import { useFormatter, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  isLikedBy,
-  likeCountOf,
-  toggleLike,
-  useFeedStore,
-  type FeedPost,
-} from './post-store'
+import { isLikedBy, likeCountOf, toggleLike, useFeedStore, type FeedPost } from './post-store'
 import { PostVisual, frameMark } from './post-visual'
 import {
   getPrintForPost,
@@ -192,12 +190,7 @@ export function FeedView() {
     const needle = searchQuery.toLowerCase()
     const bySearch = needle
       ? byFilm.filter((p) => {
-          const hay = [
-            p.caption,
-            p.handle ?? '',
-            p.scene ?? '',
-            ...(p.aiTags ?? []),
-          ]
+          const hay = [p.caption, p.handle ?? '', p.scene ?? '', ...(p.aiTags ?? [])]
             .join(' ')
             .toLowerCase()
           return hay.includes(needle)

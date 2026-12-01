@@ -115,12 +115,20 @@ export function LeaderboardView() {
         : entries
     return [...filtered].sort((a, b) => {
       if (tab === 'loved') {
-        return b.totalLikes - a.totalLikes || b.postsCount - a.postsCount || b.framesShot - a.framesShot
+        return (
+          b.totalLikes - a.totalLikes || b.postsCount - a.postsCount || b.framesShot - a.framesShot
+        )
       }
       if (tab === 'collectors') {
-        return b.printsOwned - a.printsOwned || b.printsMinted - a.printsMinted || b.totalLikes - a.totalLikes
+        return (
+          b.printsOwned - a.printsOwned ||
+          b.printsMinted - a.printsMinted ||
+          b.totalLikes - a.totalLikes
+        )
       }
-      return b.framesShot - a.framesShot || b.postsCount - a.postsCount || b.totalLikes - a.totalLikes
+      return (
+        b.framesShot - a.framesShot || b.postsCount - a.postsCount || b.totalLikes - a.totalLikes
+      )
     })
   }, [data, tab])
 
@@ -282,8 +290,8 @@ export function LeaderboardView() {
                           medal.badge,
                         )}
                       >
-                        {idx === 0 ? <Crown className="size-3" /> : <Trophy className="size-3" />}
-                        ▸ {medal.code}
+                        {idx === 0 ? <Crown className="size-3" /> : <Trophy className="size-3" />}▸{' '}
+                        {medal.code}
                       </span>
 
                       {isMe && (

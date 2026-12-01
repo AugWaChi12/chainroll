@@ -206,9 +206,7 @@ export function CameraView() {
   const lastShot = shots.at(-1)
   const developed = Boolean(roll && rollStage(roll, nowSec) === 'developed')
   const actionBusy =
-    isBusy(session.action) ||
-    session.hud?.stage === 'signing' ||
-    session.hud?.stage === 'mining'
+    isBusy(session.action) || session.hud?.stage === 'signing' || session.hud?.stage === 'mining'
 
   // ── status strip copy ────────────────────────────────────
   const pendingCount = shots.filter((s) => s.status === 'pending').length
@@ -227,10 +225,10 @@ export function CameraView() {
 
   const hasUrgentStatus = Boolean(
     !session.onChain ||
-      session.approvalUrl ||
-      pendingCount > 0 ||
-      failedCount > 0 ||
-      session.action.status === 'failed',
+    session.approvalUrl ||
+    pendingCount > 0 ||
+    failedCount > 0 ||
+    session.action.status === 'failed',
   )
 
   return (
@@ -423,7 +421,11 @@ export function CameraView() {
 
       {/* film picker */}
       <div className="shrink-0 px-3 pt-2">
-        <div role="radiogroup" aria-label={t('film')} className="flex justify-center gap-1.5 sm:gap-2">
+        <div
+          role="radiogroup"
+          aria-label={t('film')}
+          className="flex justify-center gap-1.5 sm:gap-2"
+        >
           {FILM_STOCKS.map((s) => {
             const selected = s.id === filmId
             const locked = filmLocked && !selected

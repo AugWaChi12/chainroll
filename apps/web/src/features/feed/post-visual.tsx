@@ -12,13 +12,7 @@ export { frameMark }
  * Renders a user's `data:` URL photo onto a `<canvas>` rather than an `<img>` element
  * so there is no `<img>` source in the DOM to right-click "Save Image As" or "Copy Image".
  */
-function ProtectedPhotoCanvas({
-  src,
-  className,
-}: {
-  src: string
-  className?: string
-}) {
+function ProtectedPhotoCanvas({ src, className }: { src: string; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -76,7 +70,10 @@ export function PostVisual({
         {post.imageDataUrl ? (
           <ProtectedPhotoCanvas
             src={post.imageDataUrl}
-            className={cn('pointer-events-none block aspect-[2/3] w-full object-cover', imgClassName)}
+            className={cn(
+              'pointer-events-none block aspect-[2/3] w-full object-cover',
+              imgClassName,
+            )}
           />
         ) : (
           <FilmPreview

@@ -5,21 +5,32 @@ import { Moon, Sun } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 export function ThemeToggle({ className = '' }: { className?: string }) {
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    if (typeof window === 'undefined') return 'light'
-    const stored = localStorage.getItem('theme')
-    if (stored === 'dark' || stored === 'light') return stored
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  })
+  const [theme, setTheme] = useState<'light' | 'dark' | null>(null)
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-  }, [theme])
+    const attr = document.documentElement.dataset.theme
+    const stored = localStorage.getItem('theme')
+    const initial: 'light' | 'dark' =
+      attr === 'dark' || attr === 'light'
+        ? attr
+        : stored === 'dark' || stored === 'light'
+          ? stored
+          : window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync client-only theme after hydration
+    setTheme(initial)
+  }, [])
 
   const toggle = () => {
     const next = theme === 'dark' ? 'light' : 'dark'
     setTheme(next)
-    localStorage.setItem('theme', next)
+    document.documentElement.dataset.theme = next
+    try {
+      localStorage.setItem('theme', next)
+    } catch {
+      /* ignore storage errors */
+    }
   }
 
   return (

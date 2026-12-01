@@ -47,9 +47,7 @@ export function PostComposerModal({
   const { posts } = useFeedStore()
   const stock = getStock(filmId)
 
-  const [selectedFrame, setSelectedFrame] = useState<number>(
-    initialFrame ?? frames[0]?.frame ?? 1,
-  )
+  const [selectedFrame, setSelectedFrame] = useState<number>(initialFrame ?? frames[0]?.frame ?? 1)
   const active = frames.find((f) => f.frame === selectedFrame) ?? frames[0]
 
   const existingPost = active
@@ -267,11 +265,7 @@ export function PostComposerModal({
           <div className="bg-[#0e0c0b] p-2.5 pb-4 md:col-span-5">
             {active.url ? (
               // eslint-disable-next-line @next/next/no-img-element -- blob: URL from IndexedDB
-              <img
-                src={active.url}
-                alt=""
-                className="aspect-[2/3] w-full object-cover"
-              />
+              <img src={active.url} alt="" className="aspect-[2/3] w-full object-cover" />
             ) : (
               <FilmPreview
                 look={stock.look}
@@ -349,11 +343,7 @@ export function PostComposerModal({
                 </Button>
                 <Button variant="primary" size="sm" disabled={saving} onClick={handlePublish}>
                   <Send />
-                  {saving
-                    ? t('publishing')
-                    : existingPost
-                      ? t('updatePost')
-                      : t('publishBtn')}
+                  {saving ? t('publishing') : existingPost ? t('updatePost') : t('publishBtn')}
                 </Button>
               </div>
             )}

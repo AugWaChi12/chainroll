@@ -1,8 +1,4 @@
-import {
-  defaultSceneTags,
-  expandVisualQuery,
-  tagPhotoWithGemini,
-} from '@/server/ai/visual-tagger'
+import { defaultSceneTags, expandVisualQuery, tagPhotoWithGemini } from '@/server/ai/visual-tagger'
 import { chainRollAbi, chainRollAddress } from '@chainroll/contracts'
 import postgres, { type Sql } from 'postgres'
 import { createPublicClient, http, type Address } from 'viem'
@@ -394,7 +390,10 @@ export async function fetchLeaderboardFromDb(): Promise<LeaderboardSnapshotDto> 
     acc.filmCounts.set(fid, (acc.filmCounts.get(fid) ?? 0) + 1)
 
     const imgUrl = p.r2_public_url ? String(p.r2_public_url) : null
-    if (likes > acc.bestPostLikes || (likes === acc.bestPostLikes && imgUrl && !acc.signatureImageUrl)) {
+    if (
+      likes > acc.bestPostLikes ||
+      (likes === acc.bestPostLikes && imgUrl && !acc.signatureImageUrl)
+    ) {
       acc.bestPostLikes = likes
       acc.signatureImageUrl = imgUrl
       acc.signaturePostId = pid
@@ -470,14 +469,11 @@ async function ensureShotSyncColumns(sql: Sql): Promise<void> {
 
 function getServerChainConfig(): { rpcUrl: string; contract: Address | null } {
   const isMainnet = process.env.NEXT_PUBLIC_CHAIN === 'mainnet'
-  const rpcUrl = isMainnet
-    ? 'https://rpc.bitkubchain.io'
-    : 'https://rpc-testnet.bitkubchain.io'
+  const rpcUrl = isMainnet ? 'https://rpc.bitkubchain.io' : 'https://rpc-testnet.bitkubchain.io'
   const envAddr = process.env.NEXT_PUBLIC_CHAINROLL_ADDRESS?.trim()
   const fallback = isMainnet ? chainRollAddress[96] : chainRollAddress[25925]
   const addr = (envAddr && /^0x[a-fA-F0-9]{40}$/.test(envAddr) ? envAddr : fallback) as
-    | Address
-    | undefined
+    Address | undefined
   return { rpcUrl, contract: addr ?? null }
 }
 
@@ -510,10 +506,7 @@ export async function getRollMetaFromDbOrChain(
       functionName: 'getRoll',
       args: [BigInt(rollId)],
     })
-    if (
-      onChain.owner !== '0x0000000000000000000000000000000000000000' &&
-      onChain.frames > 0
-    ) {
+    if (onChain.owner !== '0x0000000000000000000000000000000000000000' && onChain.frames > 0) {
       return {
         owner: onChain.owner.toLowerCase(),
         filmId: Number(onChain.filmId),
@@ -540,6 +533,126 @@ export async function verifyRollOwner(
   return { ok: true, filmId: meta.filmId, frames: meta.frames }
 }
 
+let stagedUploadsTablePromise: Promise<void> | null = null
+
+async function ensureStagedUploadsTable(sql: Sql): Promise<void> {
+  if (!stagedUploadsTablePromise) {
+    stagedUploadsTablePromise = (async () => {
+      await sql`
+        CREATE TABLE IF NOT EXISTS public.staged_uploads (
+          photo_hash TEXT PRIMARY KEY,
+          roll_id INTEGER NOT NULL,
+          r2_private_key TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_staged_uploads_roll_id
+        ON public.staged_uploads (roll_id)
+      `
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_staged_uploads_created_at
+        ON public.staged_uploads (created_at)
+      `
+    })().catch((err) => {
+      stagedUploadsTablePromise = null
+      throw err
+    })
+  }
+  await stagedUploadsTablePromise
+}
+
+export type StagedUploadDto = {
+  photoHash: string
+  rollId: number
+  r2PrivateKey: string
+  createdAt: number
+}
+
+export async function saveStagedUpload(input: {
+  photoHash: string
+  rollId: number
+  r2PrivateKey: string
+}): Promise<void> {
+  const sql = getSql()
+  await ensureStagedUploadsTable(sql)
+  const photoHash = input.photoHash.toLowerCase()
+  await sql`
+    INSERT INTO public.staged_uploads (photo_hash, roll_id, r2_private_key)
+    VALUES (${photoHash}, ${input.rollId}, ${input.r2PrivateKey})
+    ON CONFLICT (photo_hash) DO UPDATE
+    SET roll_id = EXCLUDED.roll_id,
+        r2_private_key = EXCLUDED.r2_private_key
+  `
+}
+
+export async function fetchStagedUpload(photoHash: string): Promise<StagedUploadDto | null> {
+  const sql = getSql()
+  await ensureStagedUploadsTable(sql)
+  const rows = await sql`
+    SELECT photo_hash, roll_id, r2_private_key, created_at
+    FROM public.staged_uploads
+    WHERE lower(photo_hash) = ${photoHash.toLowerCase()}
+    LIMIT 1
+  `
+  const r = rows[0]
+  if (!r) return null
+  return {
+    photoHash: String(r.photo_hash).toLowerCase(),
+    rollId: Number(r.roll_id),
+    r2PrivateKey: String(r.r2_private_key),
+    createdAt: new Date(String(r.created_at)).getTime(),
+  }
+}
+
+export async function fetchStagedUploadsForRoll(rollId: number): Promise<StagedUploadDto[]> {
+  const sql = getSql()
+  await ensureStagedUploadsTable(sql)
+  const rows = await sql`
+    SELECT photo_hash, roll_id, r2_private_key, created_at
+    FROM public.staged_uploads
+    WHERE roll_id = ${rollId}
+    ORDER BY created_at ASC
+  `
+  return rows.map((r) => ({
+    photoHash: String(r.photo_hash).toLowerCase(),
+    rollId: Number(r.roll_id),
+    r2PrivateKey: String(r.r2_private_key),
+    createdAt: new Date(String(r.created_at)).getTime(),
+  }))
+}
+
+export async function fetchExpiredStagedUploads(
+  minAgeMinutes: number,
+  limit = 200,
+): Promise<StagedUploadDto[]> {
+  const sql = getSql()
+  await ensureStagedUploadsTable(sql)
+  const cutoff = new Date(Date.now() - Math.max(0, minAgeMinutes) * 60_000)
+  const rows = await sql`
+    SELECT photo_hash, roll_id, r2_private_key, created_at
+    FROM public.staged_uploads
+    WHERE created_at <= ${cutoff}
+    ORDER BY created_at ASC
+    LIMIT ${Math.max(1, Math.min(500, limit))}
+  `
+  return rows.map((r) => ({
+    photoHash: String(r.photo_hash).toLowerCase(),
+    rollId: Number(r.roll_id),
+    r2PrivateKey: String(r.r2_private_key),
+    createdAt: new Date(String(r.created_at)).getTime(),
+  }))
+}
+
+export async function deleteStagedUpload(photoHash: string): Promise<void> {
+  const sql = getSql()
+  await ensureStagedUploadsTable(sql)
+  await sql`
+    DELETE FROM public.staged_uploads
+    WHERE lower(photo_hash) = ${photoHash.toLowerCase()}
+  `
+}
+
 export async function saveSyncedShotKey(input: {
   rollId: number
   owner: string
@@ -552,6 +665,7 @@ export async function saveSyncedShotKey(input: {
 }): Promise<void> {
   const sql = getSql()
   await ensureShotSyncColumns(sql)
+  await ensureStagedUploadsTable(sql)
   const owner = input.owner.toLowerCase()
   const photoHash = input.photoHash.toLowerCase()
 
@@ -566,9 +680,14 @@ export async function saveSyncedShotKey(input: {
     INSERT INTO public.shots (roll_id, frame, photo_hash, tx_hash, status, r2_private_key)
     VALUES (${input.rollId}, ${input.frame}, ${photoHash}, ${input.txHash ?? null}, 'confirmed', ${input.r2PrivateKey})
     ON CONFLICT (photo_hash) DO UPDATE
-    SET r2_private_key = EXCLUDED.r2_private_key,
+    SET frame = EXCLUDED.frame,
+        r2_private_key = EXCLUDED.r2_private_key,
         tx_hash = COALESCE(EXCLUDED.tx_hash, public.shots.tx_hash),
         status = 'confirmed'
+  `
+  await sql`
+    DELETE FROM public.staged_uploads
+    WHERE lower(photo_hash) = ${photoHash}
   `
 }
 
@@ -623,6 +742,7 @@ export async function verifyPhotoHashOrigin(input: {
   expectedOwner?: string
   expectedRollId?: number
   expectedFrame?: number
+  rpcRetries?: number
 }): Promise<{ ok: boolean; rollId?: number; frame?: number; owner?: string }> {
   const normHash = input.photoHash.toLowerCase()
   const normOwner = input.expectedOwner?.toLowerCase()
@@ -666,12 +786,13 @@ export async function verifyPhotoHashOrigin(input: {
   }
 
   // 3. Fallback to live on-chain ChainRoll.shotOrigin(photoHash) + getRoll(rollId)
-  // (retries once after 500ms if RPC node lags 1 block behind a freshly mined shoot tx)
+  // Retries with backoff if RPC node lags a block behind a freshly mined shoot tx.
   const { rpcUrl, contract } = getServerChainConfig()
   if (!contract) return { ok: false }
 
+  const maxAttempts = Math.max(1, Math.min(4, input.rpcRetries ?? 3))
   const client = createPublicClient({ transport: http(rpcUrl) })
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
       const [originRollId, originFrame] = await client.readContract({
         address: contract,
@@ -698,8 +819,8 @@ export async function verifyPhotoHashOrigin(input: {
     } catch {
       // RPC error
     }
-    if (attempt === 0) {
-      await new Promise((r) => setTimeout(r, 500))
+    if (attempt < maxAttempts - 1) {
+      await new Promise((r) => setTimeout(r, 600 * (attempt + 1)))
     }
   }
 
@@ -741,10 +862,19 @@ export async function fetchAppStateFromDb(): Promise<{
   const sql = getSql()
   await ensurePreMintTable(sql)
 
-  const [userRows, postRows, likeRows, reportRows, printRows, offerRows, preMintRows, auditRows, rollRows] =
-    await Promise.all([
-      sql`SELECT address, handle, bio, updated_at FROM public.users`,
-      sql`
+  const [
+    userRows,
+    postRows,
+    likeRows,
+    reportRows,
+    printRows,
+    offerRows,
+    preMintRows,
+    auditRows,
+    rollRows,
+  ] = await Promise.all([
+    sql`SELECT address, handle, bio, updated_at FROM public.users`,
+    sql`
         SELECT p.id, p.shooter, u.handle, p.roll_id, p.frame, p.film_id, p.photo_hash, p.tx_hash,
                p.r2_public_url, p.scene, p.featured, p.caption, p.like_count, p.created_at
         FROM public.posts p
@@ -753,9 +883,9 @@ export async function fetchAppStateFromDb(): Promise<{
         ORDER BY p.created_at DESC
         LIMIT 100
       `,
-      sql`SELECT post_id, user_address FROM public.likes`,
-      sql`SELECT post_id, reporter, reason, note, created_at FROM public.reports ORDER BY created_at ASC`,
-      sql`
+    sql`SELECT post_id, user_address FROM public.likes`,
+    sql`SELECT post_id, reporter, reason, note, created_at FROM public.reports ORDER BY created_at ASC`,
+    sql`
         SELECT pr.token_id, pr.post_id, pr.photo_hash, pr.roll_id, pr.frame, pr.film_id,
                pr.photographer, pr.owner, u.handle AS owner_handle, pr.ask_price_kub,
                pr.last_sale_kub, pr.royalty_bps, pr.protocol_fee_bps, pr.mint_tx_hash,
@@ -764,7 +894,7 @@ export async function fetchAppStateFromDb(): Promise<{
         LEFT JOIN public.users u ON u.address = pr.owner
         ORDER BY pr.token_id ASC
       `,
-      sql`
+    sql`
         SELECT o.id, o.token_id, o.bidder, u.handle AS bidder_handle, o.amount_kub,
                o.tx_hash, o.created_at, o.expires_at
         FROM public.print_offers o
@@ -772,7 +902,7 @@ export async function fetchAppStateFromDb(): Promise<{
         WHERE o.status = 'active'
         ORDER BY o.amount_kub DESC
       `,
-      sql`
+    sql`
         SELECT pm.id, pm.photo_hash, pm.bidder, u.handle AS bidder_handle, pm.amount_kub,
                pm.tx_hash, pm.created_at, pm.expires_at
         FROM public.pre_mint_offers pm
@@ -780,18 +910,18 @@ export async function fetchAppStateFromDb(): Promise<{
         WHERE pm.expires_at > now()
         ORDER BY pm.amount_kub DESC
       `,
-      sql`
+    sql`
         SELECT id, actor, category, action, target, detail, tx_hash, created_at
         FROM public.admin_log
         ORDER BY created_at DESC
         LIMIT 100
       `,
-      sql`
+    sql`
         SELECT id, owner, film_id, frames, frames_used, ready_at, claim_tx_hash
         FROM public.rolls
         ORDER BY id DESC
       `,
-    ])
+  ])
 
   const profiles: Record<string, DbProfileDto> = {}
   for (const r of userRows) {
@@ -971,7 +1101,9 @@ function encodeFeedCursor(payload: FeedCursorPayload): string {
 function decodeFeedCursor(raw: string | null | undefined): FeedCursorPayload | null {
   if (!raw || raw.length > 256) return null
   try {
-    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as Partial<FeedCursorPayload>
+    const parsed = JSON.parse(
+      Buffer.from(raw, 'base64url').toString('utf8'),
+    ) as Partial<FeedCursorPayload>
     if (typeof parsed.t !== 'string' || typeof parsed.id !== 'string') return null
     if (Number.isNaN(Date.parse(parsed.t))) return null
     if (parsed.l !== undefined && (typeof parsed.l !== 'number' || !Number.isFinite(parsed.l))) {
@@ -1384,7 +1516,9 @@ export async function fetchAdminDashboardFromDb(): Promise<DbAdminDashboardDto> 
       frame: formatFrameCode(Number(row.frame)),
       shooter: String(row.shooter).toLowerCase(),
       handle: row.handle ? String(row.handle) : null,
-      film: row.film_name ? String(row.film_name) : (FILM_NAME_FALLBACK[filmId] ?? `Film #${filmId}`),
+      film: row.film_name
+        ? String(row.film_name)
+        : (FILM_NAME_FALLBACK[filmId] ?? `Film #${filmId}`),
       wallet: String(row.wallet_kind) === 'bitkub-next' ? 'bitkub-next' : 'metamask',
       txHash: String(row.tx_hash ?? ''),
       status: row.hidden_at ? 'failed' : 'confirmed',
@@ -1413,7 +1547,8 @@ export async function fetchAdminDashboardFromDb(): Promise<DbAdminDashboardDto> 
       caption: String(r.caption ?? ''),
       photoHash: String(r.photo_hash),
       reason: r.reason as DbAdminDashboardDto['moderation'][number]['reason'],
-      confidence: r.ai_confidence !== null && r.ai_confidence !== undefined ? Number(r.ai_confidence) : null,
+      confidence:
+        r.ai_confidence !== null && r.ai_confidence !== undefined ? Number(r.ai_confidence) : null,
       reporter: String(r.reporter),
       reportCount: Number(r.report_count ?? 1),
       minutesAgo: Math.max(0, Math.round((nowMs - createdMs) / 60_000)),
@@ -1624,7 +1759,9 @@ export async function fetchVerificationByHashFromDb(
       rollId: Number(p.roll_id),
       frame: Number(p.frame),
       filmId,
-      filmName: p.film_name ? String(p.film_name) : (FILM_NAME_FALLBACK[filmId] ?? `Film #${filmId}`),
+      filmName: p.film_name
+        ? String(p.film_name)
+        : (FILM_NAME_FALLBACK[filmId] ?? `Film #${filmId}`),
       shooter: String(p.shooter).toLowerCase(),
       shooterHandle: p.shooter_handle ? String(p.shooter_handle) : null,
       txHash: p.tx_hash ? String(p.tx_hash) : null,
@@ -1780,7 +1917,9 @@ export async function fetchLiveActivityFromDb(limit = 40): Promise<LiveActivityI
 
   for (const p of postRows) {
     const filmId = Number(p.film_id)
-    const filmName = p.film_name ? String(p.film_name) : (FILM_NAME_FALLBACK[filmId] ?? `Film #${filmId}`)
+    const filmName = p.film_name
+      ? String(p.film_name)
+      : (FILM_NAME_FALLBACK[filmId] ?? `Film #${filmId}`)
     const frameStr = formatFrameCode(Number(p.frame))
     events.push({
       id: `post-${String(p.id)}`,
@@ -1800,8 +1939,12 @@ export async function fetchLiveActivityFromDb(limit = 40): Promise<LiveActivityI
 
   for (const r of rollRows) {
     const filmId = Number(r.film_id)
-    const filmName = r.film_name ? String(r.film_name) : (FILM_NAME_FALLBACK[filmId] ?? `Film #${filmId}`)
-    const ts = r.developed_at ? new Date(String(r.developed_at)).getTime() : new Date(String(r.created_at)).getTime()
+    const filmName = r.film_name
+      ? String(r.film_name)
+      : (FILM_NAME_FALLBACK[filmId] ?? `Film #${filmId}`)
+    const ts = r.developed_at
+      ? new Date(String(r.developed_at)).getTime()
+      : new Date(String(r.created_at)).getTime()
     events.push({
       id: `roll-${Number(r.id)}`,
       kind: 'roll',
@@ -1820,7 +1963,9 @@ export async function fetchLiveActivityFromDb(limit = 40): Promise<LiveActivityI
 
   for (const pr of printRows) {
     const filmId = Number(pr.film_id)
-    const filmName = pr.film_name ? String(pr.film_name) : (FILM_NAME_FALLBACK[filmId] ?? `Film #${filmId}`)
+    const filmName = pr.film_name
+      ? String(pr.film_name)
+      : (FILM_NAME_FALLBACK[filmId] ?? `Film #${filmId}`)
     const ask = pr.ask_price_kub !== null ? Number(pr.ask_price_kub) : null
     const lastSale = pr.last_sale_kub !== null ? Number(pr.last_sale_kub) : null
     events.push({

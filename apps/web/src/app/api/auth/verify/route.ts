@@ -7,6 +7,7 @@ import {
   verifySiweSignature,
 } from '@/server/auth/session'
 import { checkRateLimit, clientIpFromRequest } from '@/server/security/rate-limit'
+import { isAllowedSiweHost } from '@/server/security/validate'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -52,6 +53,9 @@ export async function POST(req: Request) {
   }
 
   const expectedHost = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
+  if (!isAllowedSiweHost(expectedHost, process.env.SIWE_ALLOWED_HOSTS)) {
+    return NextResponse.json({ ok: false, error: 'Host not allowed' }, { status: 403 })
+  }
   const valid = await verifySiweSignature({
     address,
     message,

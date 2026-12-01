@@ -3,7 +3,16 @@
 import { activeChain } from '@/features/wallet'
 import type { TxErrorCode } from '@/features/wallet'
 import { Badge, Button, FilmStrip, RebateLabel, TxHash, cn } from '@chainroll/ui'
-import { Check, Cpu, ExternalLink, RefreshCcw, ShieldCheck, Sparkles, Wallet, X } from 'lucide-react'
+import {
+  Check,
+  Cpu,
+  ExternalLink,
+  RefreshCcw,
+  ShieldCheck,
+  Sparkles,
+  Wallet,
+  X,
+} from 'lucide-react'
 import { useTranslations } from 'next-intl'
 
 export type ShotTxStage = 'awaiting-confirm' | 'signing' | 'mining' | 'confirmed' | 'failed'
@@ -109,9 +118,7 @@ export function BlockConfirmHud({
         aria-label={t('title')}
         className={cn(
           'fixed inset-x-3 z-50 mx-auto max-w-md transition-all duration-[var(--dur-base)]',
-          stage === 'awaiting-confirm'
-            ? 'top-1/2 -translate-y-1/2'
-            : 'bottom-36',
+          stage === 'awaiting-confirm' ? 'top-1/2 -translate-y-1/2' : 'bottom-36',
         )}
       >
         <div
@@ -130,13 +137,7 @@ export function BlockConfirmHud({
               <div className="flex items-center gap-2">
                 <RebateLabel>{rebateText}</RebateLabel>
                 <Badge
-                  tone={
-                    stage === 'confirmed'
-                      ? 'success'
-                      : stage === 'failed'
-                        ? 'danger'
-                        : 'frame'
-                  }
+                  tone={stage === 'confirmed' ? 'success' : stage === 'failed' ? 'danger' : 'frame'}
                   dot
                 >
                   {t(`stages.${stage}`)}

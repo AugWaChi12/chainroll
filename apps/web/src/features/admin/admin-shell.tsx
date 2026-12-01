@@ -121,7 +121,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
     const q = query.trim().toLowerCase()
     if (!q) return commands
     return commands.filter(
-      (c) => c.label.toLowerCase().includes(q) || c.id.includes(q) || c.hint.toLowerCase().includes(q),
+      (c) =>
+        c.label.toLowerCase().includes(q) || c.id.includes(q) || c.hint.toLowerCase().includes(q),
     )
   }, [commands, query])
 
@@ -161,7 +162,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
               aria-label={t(`density.${density}`)}
               className="hidden h-8 items-center gap-1.5 rounded-xs border border-border px-2 font-mono text-2xs text-fg-muted hover:border-border-strong hover:text-fg sm:inline-flex"
             >
-              {density === 'compact' ? <Rows4 className="size-3.5" /> : <Rows3 className="size-3.5" />}
+              {density === 'compact' ? (
+                <Rows4 className="size-3.5" />
+              ) : (
+                <Rows3 className="size-3.5" />
+              )}
               <span>{t(`density.${density}`)}</span>
             </button>
             <LocaleSwitcher />

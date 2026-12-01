@@ -240,11 +240,7 @@ export function removeAudit(id: string) {
   syncAuditToDb({ type: 'audit.remove', id })
 }
 
-export function setModerationDecision(
-  id: string,
-  status: ModerationDecision,
-  note?: string,
-) {
+export function setModerationDecision(id: string, status: ModerationDecision, note?: string) {
   const target = state.moderation.find((m) => m.id === id)
   const nextModeration = state.moderation.map((m) => (m.id === id ? { ...m, status } : m))
   const openReports = nextModeration.filter((m) => m.status === 'pending').length

@@ -59,14 +59,7 @@ const offerSchema = z.object({
 
 const historyEventSchema = z.object({
   id: z.string().min(1).max(80),
-  kind: z.enum([
-    'minted',
-    'listed',
-    'offer_made',
-    'offer_cancelled',
-    'offer_accepted',
-    'bought',
-  ]),
+  kind: z.enum(['minted', 'listed', 'offer_made', 'offer_cancelled', 'offer_accepted', 'bought']),
   actor: ethAddress,
   actorHandle: z.string().max(32).nullable(),
   amountKub: z.number().finite().nonnegative().max(1_000_000).optional(),
@@ -228,4 +221,23 @@ export function claimedActorOf(m: ValidatedDbMutation): string | null {
     default:
       return null
   }
+}
+
+/**
+ * Checks whether an incoming Host / X-Forwarded-Host header is permitted by `SIWE_ALLOWED_HOSTS`.
+ * When `allowlistEnv` is empty or unset, all hosts are permitted (local dev / dynamic preview).
+ */
+export function isAllowedSiweHost(
+  hostHeader: string | null | undefined,
+  allowlistEnv: string | undefined,
+): boolean {
+  const allowedHosts = (allowlistEnv ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+  if (allowedHosts.length === 0) return true
+  const rawHost = (hostHeader ?? '').split(',')[0]?.trim().toLowerCase() ?? ''
+  if (!rawHost) return false
+  const hostnameOnly = rawHost.split(':')[0] ?? rawHost
+  return allowedHosts.includes(rawHost) || allowedHosts.includes(hostnameOnly)
 }

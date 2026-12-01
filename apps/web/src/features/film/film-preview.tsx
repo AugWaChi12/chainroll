@@ -87,7 +87,9 @@ export function FilmPreview({
   const ref = useRef<HTMLCanvasElement>(null)
   const rawRef = useRef<HTMLCanvasElement>(null)
   const [failed, setFailed] = useState(false)
-  const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(() => photoCache.get(scene) ?? null)
+  const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(
+    () => photoCache.get(scene) ?? null,
+  )
 
   useEffect(() => {
     let alive = true
@@ -147,8 +149,7 @@ export function FilmPreview({
   }
 
   const pct = split !== undefined ? Math.round(Math.min(1, Math.max(0, split)) * 100) : 0
-  const rawClip =
-    splitSide === 'film-left' ? `inset(0 0 0 ${pct}%)` : `inset(0 ${100 - pct}% 0 0)`
+  const rawClip = splitSide === 'film-left' ? `inset(0 0 0 ${pct}%)` : `inset(0 ${100 - pct}% 0 0)`
 
   return (
     <div className={`relative overflow-hidden ${className ?? ''}`}>

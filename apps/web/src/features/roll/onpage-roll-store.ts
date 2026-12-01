@@ -178,7 +178,9 @@ export function shootFrameOnPage(
   const cur = load()
   const existing = cur.find((r) => r.id === idNum)
   const frame = existing ? Math.min(existing.frames, existing.framesUsed + 1) : 1
-  const txHash = keccak256(stringToHex(`chainroll:shoot:${idNum}:${frame}:${photoHash}:${Date.now()}`))
+  const txHash = keccak256(
+    stringToHex(`chainroll:shoot:${idNum}:${frame}:${photoHash}:${Date.now()}`),
+  )
 
   if (existing) {
     save(

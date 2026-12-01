@@ -22,6 +22,7 @@ services:
       - internal
 
   web:
+    image: chainroll-web:latest
     build:
       context: ..
       dockerfile: Dockerfile
@@ -32,13 +33,23 @@ services:
         NEXT_PUBLIC_WC_PROJECT_ID: ${NEXT_PUBLIC_WC_PROJECT_ID:-}
         NEXT_PUBLIC_BITKUB_CLIENT_ID: ${NEXT_PUBLIC_BITKUB_CLIENT_ID:-}
         NEXT_PUBLIC_BITKUB_SDK_ID: ${NEXT_PUBLIC_BITKUB_SDK_ID:-}
+        NEXT_PUBLIC_PLAUSIBLE_DOMAIN: ${NEXT_PUBLIC_PLAUSIBLE_DOMAIN:-}
+        NEXT_PUBLIC_PLAUSIBLE_SRC: ${NEXT_PUBLIC_PLAUSIBLE_SRC:-}
     container_name: chainroll-web
     restart: unless-stopped
     mem_limit: 1536m
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://chainroll:${POSTGRES_PASSWORD}@db:5432/chainroll
       SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required in .env}
+      CRON_SECRET: ${CRON_SECRET:-}
+      SIWE_ALLOWED_HOSTS: ${SIWE_ALLOWED_HOSTS:-}
+      ADMIN_WALLETS: ${ADMIN_WALLETS:-}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
       R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
@@ -52,6 +63,8 @@ services:
       NEXT_PUBLIC_WC_PROJECT_ID: ${NEXT_PUBLIC_WC_PROJECT_ID:-}
       NEXT_PUBLIC_BITKUB_CLIENT_ID: ${NEXT_PUBLIC_BITKUB_CLIENT_ID:-}
       NEXT_PUBLIC_BITKUB_SDK_ID: ${NEXT_PUBLIC_BITKUB_SDK_ID:-}
+      NEXT_PUBLIC_PLAUSIBLE_DOMAIN: ${NEXT_PUBLIC_PLAUSIBLE_DOMAIN:-}
+      NEXT_PUBLIC_PLAUSIBLE_SRC: ${NEXT_PUBLIC_PLAUSIBLE_SRC:-}
     depends_on:
       db:
         condition: service_healthy

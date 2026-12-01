@@ -79,7 +79,6 @@ export function createBitkubNextAdapter(
     shoot: (rollId, photoHash, hooks) =>
       send(hooks, NEXT_SIGNATURES.shoot, [rollId.toString(), photoHash]),
     develop: (rollId, hooks) => send(hooks, NEXT_SIGNATURES.develop, [rollId.toString()]),
-    developEarly: (rollId, hooks) =>
-      send(hooks, NEXT_SIGNATURES.developEarly, [rollId.toString()]),
+    developEarly: (rollId, hooks) => send(hooks, NEXT_SIGNATURES.developEarly, [rollId.toString()]),
   }
 }

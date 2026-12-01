@@ -172,7 +172,9 @@ export function AdminGas() {
           >
             <TriangleAlert className="size-4 text-danger" aria-hidden />
             <div className="flex flex-1 flex-col">
-              <span className="text-sm font-medium">{t('relayerAlert.title', { days: daysLeft })}</span>
+              <span className="text-sm font-medium">
+                {t('relayerAlert.title', { days: daysLeft })}
+              </span>
               <span className="font-mono text-xs text-fg-muted">
                 {t('relayerAlert.body', {
                   balance: format.number(kpis.relayer.balance),
@@ -199,11 +201,7 @@ export function AdminGas() {
             value={`${format.number(kpis.relayer.burnPerDay)} KUB`}
             hint={t('kpi.budgetHint', { budget: dailyBudgetKub })}
           />
-          <KPIStat
-            label={t('kpi.avgShotGas')}
-            value="55,200"
-            hint="~0.00138 KUB @ 25 Gwei"
-          />
+          <KPIStat label={t('kpi.avgShotGas')} value="55,200" hint="~0.00138 KUB @ 25 Gwei" />
           <KPIStat
             label={t('kpi.flaggedAccounts')}
             value={String(spenders.filter((s) => s.status !== 'normal').length)}
@@ -274,12 +272,7 @@ export function AdminGas() {
         {/* Top spenders & rate-limiting */}
         <section className="flex flex-col gap-3">
           <h2 className="text-md font-medium">{t('spendersTitle')}</h2>
-          <DataTable
-            columns={columns}
-            data={spenders}
-            getRowId={(r) => r.address}
-            pageSize={10}
-          />
+          <DataTable columns={columns} data={spenders} getRowId={(r) => r.address} pageSize={10} />
         </section>
       </div>
     </>

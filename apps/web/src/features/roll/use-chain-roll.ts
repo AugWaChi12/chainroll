@@ -100,9 +100,9 @@ export function useChainRoll(address: Address | null) {
   const [synced, setSynced] = useState<SyncedSnapshot | null>(null)
 
   const myOnPageRoll = address
-    ? onPageRolls
+    ? (onPageRolls
         .filter((r) => r.owner.toLowerCase() === address.toLowerCase())
-        .sort((a, b) => b.id - a.id)[0] ?? null
+        .sort((a, b) => b.id - a.id)[0] ?? null)
     : null
 
   const status = useReadContracts({
@@ -166,9 +166,7 @@ export function useChainRoll(address: Address | null) {
       ? Boolean(status.data[1])
       : !roll
 
-  const nextClaimAt = useSynced
-    ? activeSynced!.nextClaimAt
-    : Number(status.data?.[2] ?? 0n)
+  const nextClaimAt = useSynced ? activeSynced!.nextClaimAt : Number(status.data?.[2] ?? 0n)
 
   const refetch = useCallback(
     async (opts?: RefetchRollOptions): Promise<ChainRoll | null> => {

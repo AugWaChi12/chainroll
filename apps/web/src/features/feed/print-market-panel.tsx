@@ -461,9 +461,7 @@ export function PrintMarketPanel({
                 <Button
                   variant="primary"
                   size="sm"
-                  onClick={() =>
-                    handleAcceptPreMint(preOffers[0]!.id, preOffers[0]!.amountKub)
-                  }
+                  onClick={() => handleAcceptPreMint(preOffers[0]!.id, preOffers[0]!.amountKub)}
                 >
                   <Check />
                   {t('preMintAcceptBtn', { amount: preOffers[0]!.amountKub.toFixed(2) })}
@@ -471,17 +469,14 @@ export function PrintMarketPanel({
               </div>
             )}
             {preOffers.map((o) => {
-              const isMine =
-                viewerAddress && o.bidder.toLowerCase() === viewerAddress.toLowerCase()
+              const isMine = viewerAddress && o.bidder.toLowerCase() === viewerAddress.toLowerCase()
               if (!isMine) return null
               return (
                 <div
                   key={o.id}
                   className="flex items-center justify-between border-t border-frame/20 pt-2 text-xs"
                 >
-                  <span className="font-mono tabular text-fg">
-                    {o.amountKub.toFixed(2)} KUB
-                  </span>
+                  <span className="font-mono tabular text-fg">{o.amountKub.toFixed(2)} KUB</span>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -568,7 +563,7 @@ export function PrintMarketPanel({
 
   // ── Minted 1/1 Print state ──
   const previewPrice =
-    print.askPriceKub ?? (Number(offerInput) > 0 ? Number(offerInput) : topOffer?.amountKub ?? 1)
+    print.askPriceKub ?? (Number(offerInput) > 0 ? Number(offerInput) : (topOffer?.amountKub ?? 1))
   const breakdown = calculateSettlement(previewPrice, isSecondary)
 
   return (
@@ -576,9 +571,7 @@ export function PrintMarketPanel({
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3">
         <div className="flex flex-col gap-1">
-          <RebateLabel>
-            1/1 PRINT #{String(print.tokenId).padStart(2, '0')} · ERC-721
-          </RebateLabel>
+          <RebateLabel>1/1 PRINT #{String(print.tokenId).padStart(2, '0')} · ERC-721</RebateLabel>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <span className="text-fg-muted">
               {t('owner')}:{' '}
@@ -595,9 +588,7 @@ export function PrintMarketPanel({
           </div>
         </div>
         <Badge tone={print.askPriceKub ? 'frame' : 'info'} dot>
-          {print.askPriceKub
-            ? `${print.askPriceKub.toFixed(2)} KUB`
-            : t('openForOffers')}
+          {print.askPriceKub ? `${print.askPriceKub.toFixed(2)} KUB` : t('openForOffers')}
         </Badge>
       </div>
 
@@ -626,9 +617,7 @@ export function PrintMarketPanel({
               {print.askPriceKub ? t('buyNowLabel') : t('statusLabel')}
             </span>
             <span className="font-mono text-xl font-semibold tabular text-fg">
-              {print.askPriceKub
-                ? `${print.askPriceKub.toFixed(2)} KUB`
-                : t('openForOffers')}
+              {print.askPriceKub ? `${print.askPriceKub.toFixed(2)} KUB` : t('openForOffers')}
             </span>
             {print.lastSaleKub && (
               <span className="font-mono text-2xs text-fg-subtle">
@@ -744,7 +733,9 @@ export function PrintMarketPanel({
         </div>
         <div className="flex items-center justify-between gap-2 bg-bg p-2.5 sm:flex-col sm:items-start sm:gap-0.5">
           <dt className="truncate text-fg-subtle">{t('breakdown.protocol')}</dt>
-          <dd className="tabular text-fg-muted">{breakdown.protocolFeeKub.toFixed(2)} KUB (2.5%)</dd>
+          <dd className="tabular text-fg-muted">
+            {breakdown.protocolFeeKub.toFixed(2)} KUB (2.5%)
+          </dd>
         </div>
       </dl>
 

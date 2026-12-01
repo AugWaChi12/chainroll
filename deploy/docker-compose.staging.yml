@@ -1,0 +1,82 @@
+name: chainroll-staging
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: chainroll-staging-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: chainroll
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: chainroll_staging
+    volumes:
+      - chainroll_staging_pgdata:/var/lib/postgresql/data
+      - ../supabase/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U chainroll -d chainroll_staging']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: https://staging.chainroll.art
+        NEXT_PUBLIC_CHAIN: ${NEXT_PUBLIC_CHAIN:-testnet}
+        NEXT_PUBLIC_CHAINROLL_ADDRESS: ${NEXT_PUBLIC_CHAINROLL_ADDRESS:-}
+        NEXT_PUBLIC_WC_PROJECT_ID: ${NEXT_PUBLIC_WC_PROJECT_ID:-}
+        NEXT_PUBLIC_BITKUB_CLIENT_ID: ${NEXT_PUBLIC_BITKUB_CLIENT_ID:-}
+        NEXT_PUBLIC_BITKUB_SDK_ID: ${NEXT_PUBLIC_BITKUB_SDK_ID:-}
+    container_name: chainroll-staging-web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://chainroll:${POSTGRES_PASSWORD}@db:5432/chainroll_staging
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required}
+      SIWE_ALLOWED_HOSTS: ${SIWE_ALLOWED_HOSTS:-staging.chainroll.art}
+      ADMIN_WALLETS: ${ADMIN_WALLETS:-}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_PUBLIC_BUCKET: ${R2_PUBLIC_BUCKET:-chainroll-public-staging}
+      R2_PRIVATE_BUCKET: ${R2_PRIVATE_BUCKET:-chainroll-private-staging}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      NEXT_PUBLIC_SITE_URL: https://staging.chainroll.art
+      NEXT_PUBLIC_CHAIN: ${NEXT_PUBLIC_CHAIN:-testnet}
+      NEXT_PUBLIC_CHAINROLL_ADDRESS: ${NEXT_PUBLIC_CHAINROLL_ADDRESS:-}
+      NEXT_PUBLIC_WC_PROJECT_ID: ${NEXT_PUBLIC_WC_PROJECT_ID:-}
+      NEXT_PUBLIC_BITKUB_CLIENT_ID: ${NEXT_PUBLIC_BITKUB_CLIENT_ID:-}
+      NEXT_PUBLIC_BITKUB_SDK_ID: ${NEXT_PUBLIC_BITKUB_SDK_ID:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal]
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: chainroll-staging-caddy
+    restart: unless-stopped
+    environment:
+      DOMAIN: staging.chainroll.art
+    ports:
+      - '8080:80'
+      - '8443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_staging_data:/data
+      - caddy_staging_config:/config
+    depends_on: [web]
+    networks: [internal]
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  chainroll_staging_pgdata:
+  caddy_staging_data:
+  caddy_staging_config:

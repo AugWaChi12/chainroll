@@ -1,0 +1,10 @@
+# ChainRoll production cron entries (Server timezone: Asia/Bangkok / UTC+7)
+# Install with: crontab -e  (as the user that owns /opt/chainroll)
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Midnight cleanup (00:00 Asia/Bangkok): purge unconfirmed pre-staged R2 uploads
+0 0 * * * /opt/chainroll/deploy/cleanup-staged.sh >> /var/log/chainroll-cleanup.log 2>&1
+
+# Daily DB backup at 03:00 Asia/Bangkok (local + off-site R2)
+0 3 * * * /opt/chainroll/deploy/backup-db.sh >> /var/log/chainroll-backup.log 2>&1

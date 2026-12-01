@@ -143,7 +143,9 @@ export function AdminUsers() {
           return (
             <span
               className={
-                count > 0 ? 'font-mono text-xs tabular text-danger' : 'font-mono text-xs text-fg-subtle'
+                count > 0
+                  ? 'font-mono text-xs tabular text-danger'
+                  : 'font-mono text-xs text-fg-subtle'
               }
             >
               {count}
@@ -179,7 +181,17 @@ export function AdminUsers() {
             onClick={() =>
               downloadCsv(
                 'chainroll-users.csv',
-                ['address', 'handle', 'wallet', 'rolls', 'shots', 'posts', 'streak', 'reports', 'status'],
+                [
+                  'address',
+                  'handle',
+                  'wallet',
+                  'rolls',
+                  'shots',
+                  'posts',
+                  'streak',
+                  'reports',
+                  'status',
+                ],
                 users.map((u) => [
                   u.address,
                   u.handle,
@@ -216,80 +228,80 @@ export function AdminUsers() {
 
         {/* User Inspector */}
         {selected && (
-        <aside className="flex flex-col gap-4 self-start border border-border bg-bg-raised p-4 md:p-5 lg:col-span-4">
-          <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
-            <div className="flex flex-col gap-1">
-              <RebateLabel>{t('inspector')}</RebateLabel>
-              <h2 className="font-display text-xl text-fg">
-                {selected.handle ?? truncateHash(selected.address)}
-              </h2>
-              <TxHash hash={selected.address} />
+          <aside className="flex flex-col gap-4 self-start border border-border bg-bg-raised p-4 md:p-5 lg:col-span-4">
+            <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
+              <div className="flex flex-col gap-1">
+                <RebateLabel>{t('inspector')}</RebateLabel>
+                <h2 className="font-display text-xl text-fg">
+                  {selected.handle ?? truncateHash(selected.address)}
+                </h2>
+                <TxHash hash={selected.address} />
+              </div>
+              <Badge tone={selected.status === 'active' ? 'success' : 'danger'} dot>
+                {t(`status.${selected.status}`)}
+              </Badge>
             </div>
-            <Badge tone={selected.status === 'active' ? 'success' : 'danger'} dot>
-              {t(`status.${selected.status}`)}
-            </Badge>
-          </div>
 
-          <dl className="grid grid-cols-2 gap-px border border-border bg-border font-mono text-xs">
-            <div className="flex flex-col gap-0.5 bg-bg p-2.5">
-              <dt className="text-2xs text-fg-subtle">{t('cols.wallet')}</dt>
-              <dd className="text-fg">
-                {selected.wallet === 'bitkub-next' ? 'Bitkub NEXT' : 'MetaMask'}
-              </dd>
-            </div>
-            <div className="flex flex-col gap-0.5 bg-bg p-2.5">
-              <dt className="text-2xs text-fg-subtle">{t('cols.streak')}</dt>
-              <dd className="text-frame">{selected.streak}d</dd>
-            </div>
-            <div className="flex flex-col gap-0.5 bg-bg p-2.5">
-              <dt className="text-2xs text-fg-subtle">{t('cols.shots')}</dt>
-              <dd className="text-fg">
-                {format.number(selected.shots)} ({selected.rolls} {t('cols.rolls')})
-              </dd>
-            </div>
-            <div className="flex flex-col gap-0.5 bg-bg p-2.5">
-              <dt className="text-2xs text-fg-subtle">{t('cols.reports')}</dt>
-              <dd className={selected.reports > 0 ? 'text-danger' : 'text-fg'}>
-                {selected.reports}
-              </dd>
-            </div>
-          </dl>
+            <dl className="grid grid-cols-2 gap-px border border-border bg-border font-mono text-xs">
+              <div className="flex flex-col gap-0.5 bg-bg p-2.5">
+                <dt className="text-2xs text-fg-subtle">{t('cols.wallet')}</dt>
+                <dd className="text-fg">
+                  {selected.wallet === 'bitkub-next' ? 'Bitkub NEXT' : 'MetaMask'}
+                </dd>
+              </div>
+              <div className="flex flex-col gap-0.5 bg-bg p-2.5">
+                <dt className="text-2xs text-fg-subtle">{t('cols.streak')}</dt>
+                <dd className="text-frame">{selected.streak}d</dd>
+              </div>
+              <div className="flex flex-col gap-0.5 bg-bg p-2.5">
+                <dt className="text-2xs text-fg-subtle">{t('cols.shots')}</dt>
+                <dd className="text-fg">
+                  {format.number(selected.shots)} ({selected.rolls} {t('cols.rolls')})
+                </dd>
+              </div>
+              <div className="flex flex-col gap-0.5 bg-bg p-2.5">
+                <dt className="text-2xs text-fg-subtle">{t('cols.reports')}</dt>
+                <dd className={selected.reports > 0 ? 'text-danger' : 'text-fg'}>
+                  {selected.reports}
+                </dd>
+              </div>
+            </dl>
 
-          <Input
-            label={t('reasonLabel')}
-            placeholder={t('reasonPlaceholder')}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
+            <Input
+              label={t('reasonLabel')}
+              placeholder={t('reasonPlaceholder')}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
 
-          {feedback && (
-            <p className="border-l-2 border-frame bg-bg px-3 py-2 text-xs text-fg">{feedback}</p>
-          )}
+            {feedback && (
+              <p className="border-l-2 border-frame bg-bg px-3 py-2 text-xs text-fg">{feedback}</p>
+            )}
 
-          <div className="flex flex-col gap-2 border-t border-border pt-3">
-            <Button variant="secondary" size="sm" onClick={() => grantRoll(selected)}>
-              <Gift />
-              {t('actions.grantRoll')}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={selected.streak === 0}
-              onClick={() => resetStreak(selected)}
-            >
-              <RotateCcw />
-              {t('actions.resetStreak')}
-            </Button>
-            <Button
-              variant={selected.status === 'banned' ? 'secondary' : 'danger'}
-              size="sm"
-              onClick={() => toggleBan(selected)}
-            >
-              {selected.status === 'banned' ? <Check /> : <Ban />}
-              {selected.status === 'banned' ? t('actions.unban') : t('actions.ban')}
-            </Button>
-          </div>
-        </aside>
+            <div className="flex flex-col gap-2 border-t border-border pt-3">
+              <Button variant="secondary" size="sm" onClick={() => grantRoll(selected)}>
+                <Gift />
+                {t('actions.grantRoll')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={selected.streak === 0}
+                onClick={() => resetStreak(selected)}
+              >
+                <RotateCcw />
+                {t('actions.resetStreak')}
+              </Button>
+              <Button
+                variant={selected.status === 'banned' ? 'secondary' : 'danger'}
+                size="sm"
+                onClick={() => toggleBan(selected)}
+              >
+                {selected.status === 'banned' ? <Check /> : <Ban />}
+                {selected.status === 'banned' ? t('actions.unban') : t('actions.ban')}
+              </Button>
+            </div>
+          </aside>
         )}
       </div>
     </>

@@ -112,9 +112,7 @@ export function UserProfileView({ profileAddress }: { profileAddress: string }) 
 
   const allOffers = useMemo(
     () =>
-      [...incomingOffers, ...outgoingOffers].sort(
-        (a, b) => b.offer.createdAt - a.offer.createdAt,
-      ),
+      [...incomingOffers, ...outgoingOffers].sort((a, b) => b.offer.createdAt - a.offer.createdAt),
     [incomingOffers, outgoingOffers],
   )
 
@@ -388,8 +386,7 @@ export function UserProfileView({ profileAddress }: { profileAddress: string }) 
             {collectedPrints.map((pr) => {
               const post = posts.find(
                 (p) =>
-                  p.id === pr.postId ||
-                  p.photoHash.toLowerCase() === pr.photoHash.toLowerCase(),
+                  p.id === pr.postId || p.photoHash.toLowerCase() === pr.photoHash.toLowerCase(),
               )
               const topOffer = highestOfferOf(pr)
               const shooterHandle = handleForAddress(pr.photographer)
@@ -409,13 +406,9 @@ export function UserProfileView({ profileAddress }: { profileAddress: string }) 
 
                     <div className="flex flex-col gap-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <RebateLabel>
-                          1/1 PRINT #{String(pr.tokenId).padStart(2, '0')}
-                        </RebateLabel>
+                        <RebateLabel>1/1 PRINT #{String(pr.tokenId).padStart(2, '0')}</RebateLabel>
                         <Badge tone={pr.askPriceKub ? 'frame' : 'info'} dot>
-                          {pr.askPriceKub
-                            ? `${pr.askPriceKub.toFixed(2)} KUB`
-                            : t('openForOffers')}
+                          {pr.askPriceKub ? `${pr.askPriceKub.toFixed(2)} KUB` : t('openForOffers')}
                         </Badge>
                       </div>
 
@@ -481,8 +474,8 @@ export function UserProfileView({ profileAddress }: { profileAddress: string }) 
                       {t(`offerDirection.${kind}`)}
                     </Badge>
                     <RebateLabel>
-                      1/1 PRINT #{String(print.tokenId).padStart(2, '0')} ·{' '}
-                      {frameMark(print.frame)} · {stockName(print.filmId)}
+                      1/1 PRINT #{String(print.tokenId).padStart(2, '0')} · {frameMark(print.frame)}{' '}
+                      · {stockName(print.filmId)}
                     </RebateLabel>
                     <Link
                       href={`/p/${print.postId}` as Route}
@@ -502,9 +495,7 @@ export function UserProfileView({ profileAddress }: { profileAddress: string }) 
                         href={`/u/${offer.bidder}` as Route}
                         className="text-fg hover:underline"
                       >
-                        {offer.bidderHandle
-                          ? `@${offer.bidderHandle}`
-                          : truncateHash(offer.bidder)}
+                        {offer.bidderHandle ? `@${offer.bidderHandle}` : truncateHash(offer.bidder)}
                       </Link>
                     </span>
                     <span className="text-2xs text-fg-subtle">

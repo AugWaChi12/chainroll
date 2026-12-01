@@ -15,6 +15,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "contracts:test": "pnpm --filter @chainroll/contracts test",
+    "smoke:prod": "node scripts/smoke-prod.mjs",
     "dev:chain": "node scripts/dev-chain.mjs",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",

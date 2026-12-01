@@ -27,8 +27,7 @@ export const chainRollContract: Address | undefined =
   (env.NEXT_PUBLIC_CHAINROLL_ADDRESS as Address | undefined) ??
   (activeChain.id === localChain.id ? LOCAL_ADDRESS : chainRollAddress[activeChain.id])
 
-export const chainRollPrintsContract: Address | undefined =
-  chainRollPrintsAddress[activeChain.id]
+export const chainRollPrintsContract: Address | undefined = chainRollPrintsAddress[activeChain.id]
 
 export function explorerTxUrl(hash: string): string | undefined {
   const base = activeChain.blockExplorers?.default.url

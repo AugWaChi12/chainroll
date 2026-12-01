@@ -169,11 +169,7 @@ export function ReviewSheet({
         {developed && (
           <div className="flex shrink-0 items-center gap-2">
             {onPostFrame && (
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => onPostFrame(shot.frame)}
-              >
+              <Button size="sm" variant="primary" onClick={() => onPostFrame(shot.frame)}>
                 <Send />
                 {t('postFrame')}
               </Button>

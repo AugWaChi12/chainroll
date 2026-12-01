@@ -8,10 +8,7 @@ export const dynamic = 'force-dynamic'
  * GET /api/prints/metadata/[tokenId]
  * Standard ERC-721 JSON Metadata endpoint for `ChainRollPrints.tokenURI(tokenId)`.
  */
-export async function GET(
-  req: Request,
-  context: { params: Promise<{ tokenId: string }> },
-) {
+export async function GET(req: Request, context: { params: Promise<{ tokenId: string }> }) {
   const ip = clientIpFromRequest(req)
   const rl = checkRateLimit(`print-meta:${ip}`, 120, 60_000)
   if (!rl.allowed) {

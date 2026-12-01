@@ -63,13 +63,7 @@ export function MarketBlockHud({
               <div className="flex items-center gap-2">
                 <RebateLabel>{task.badge}</RebateLabel>
                 <Badge
-                  tone={
-                    stage === 'confirmed'
-                      ? 'success'
-                      : stage === 'failed'
-                        ? 'danger'
-                        : 'frame'
-                  }
+                  tone={stage === 'confirmed' ? 'success' : stage === 'failed' ? 'danger' : 'frame'}
                   dot
                 >
                   {t(`stages.${stage}`)}

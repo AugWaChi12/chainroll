@@ -18,24 +18,24 @@ Live MVP (KUB Testnet): **[https://chainroll.art](https://chainroll.art)**
 
 ## Live Smart Contracts — KUB Testnet (`Chain ID: 25925`)
 
-| Contract | Address | Notes |
-| :--- | :--- | :--- |
-| **`ChainRoll.sol`** | `0x54Aa4a0f7d54014Ba6785afF8926A7e4E2d61833` | Daily roll claims (configurable, 2 rolls/day, UTC+7), per-frame `photoHash` proof, `develop` / `developEarly`, Bitkub NEXT `router`-ready |
-| **`ChainRollPrints.sol`** | `0x4eeFa5d9c1dd449c0Cc48AeE40FDc89AE5771730` | 1/1 Analog Print NFT (ERC-721 + ERC-2981 5% royalty + on-chain escrow offers) |
+| Contract                  | Address                                      | Notes                                                                                                                                     |
+| :------------------------ | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| **`ChainRoll.sol`**       | `0x54Aa4a0f7d54014Ba6785afF8926A7e4E2d61833` | Daily roll claims (configurable, 2 rolls/day, UTC+7), per-frame `photoHash` proof, `develop` / `developEarly`, Bitkub NEXT `router`-ready |
+| **`ChainRollPrints.sol`** | `0x4eeFa5d9c1dd449c0Cc48AeE40FDc89AE5771730` | 1/1 Analog Print NFT (ERC-721 + ERC-2981 5% royalty + on-chain escrow offers)                                                             |
 
 ---
 
 ## Repository Structure
 
-| Path | Description |
-| :--- | :--- |
-| `apps/web` | Next.js 16 (App Router, Turbopack) PWA — routes in `src/app`, domain modules in `src/features/*`, server DB/AI/R2/Auth in `src/server/*` |
-| `packages/ui` | Design system: semantic film tokens, primitives, DataTable, film components, AppShell, Storybook |
-| `packages/contracts` | `ChainRoll.sol` + `ChainRollPrints.sol` + deployment scripts + **35 Foundry tests** |
-| `packages/shared` | KUB Chain network definitions (`96` Mainnet, `25925` Testnet, `31337` Local) & shared types |
-| `packages/config` | Shared TypeScript / ESLint presets |
-| `supabase/migrations` | PostgreSQL 17 schema & Row Level Security migrations |
-| `deploy` | Production Docker Compose (`db` + `web` + `caddy`), Caddyfile, and automated daily off-site R2 database backup script |
+| Path                  | Description                                                                                                                              |
+| :-------------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`            | Next.js 16 (App Router, Turbopack) PWA — routes in `src/app`, domain modules in `src/features/*`, server DB/AI/R2/Auth in `src/server/*` |
+| `packages/ui`         | Design system: semantic film tokens, primitives, DataTable, film components, AppShell, Storybook                                         |
+| `packages/contracts`  | `ChainRoll.sol` + `ChainRollPrints.sol` + deployment scripts + **35 Foundry tests**                                                      |
+| `packages/shared`     | KUB Chain network definitions (`96` Mainnet, `25925` Testnet, `31337` Local) & shared types                                              |
+| `packages/config`     | Shared TypeScript / ESLint presets                                                                                                       |
+| `supabase/migrations` | PostgreSQL 17 schema & Row Level Security migrations                                                                                     |
+| `deploy`              | Production Docker Compose (`db` + `web` + `caddy`), Caddyfile, and automated daily off-site R2 database backup script                    |
 
 ---
 

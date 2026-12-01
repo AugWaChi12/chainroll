@@ -1,7 +1,9 @@
 export { ActivityView } from './activity-view'
 export {
+  bindPrestagedFrameToCloud,
   fetchCloudFramesForRoll,
   isHashLocallyMarkedSynced,
+  prestageFrameToPrivateCloud,
   syncAllLocalRollsToCloud,
   uploadFrameToPrivateCloud,
   type CloudSyncedFrame,

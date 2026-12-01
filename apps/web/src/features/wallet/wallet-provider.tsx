@@ -252,8 +252,8 @@ function WalletState({ children }: { children: ReactNode }) {
         if (!alive) return
         const matches = Boolean(
           data?.authenticated &&
-            data.address &&
-            data.address.toLowerCase() === activeAddress.toLowerCase(),
+          data.address &&
+          data.address.toLowerCase() === activeAddress.toLowerCase(),
         )
         setAuthenticated(matches)
         if (matches) {

@@ -41,6 +41,74 @@ export function isHashLocallyMarkedSynced(photoHash: string): boolean {
 }
 
 /**
+ * Pre-stages a freshly captured frame to R2 IMMEDIATELY when the shutter fires
+ * (before the user signs the on-chain transaction in their wallet app).
+ * Unconfirmed pre-staged files are automatically purged at midnight (00:00 Asia/Bangkok).
+ */
+export async function prestageFrameToPrivateCloud(input: {
+  rollId: bigint | number
+  frame: number
+  photoHash: string
+  blob: Blob
+}): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  try {
+    const form = new FormData()
+    form.set('prestage', '1')
+    form.set('frame', String(input.frame))
+    form.set('photoHash', input.photoHash)
+    const ext = input.blob.type === 'image/jpeg' ? 'jpg' : 'webp'
+    form.set('file', input.blob, `frame-${input.frame}.${ext}`)
+
+    const res = await window.fetch(`/api/rolls/${String(input.rollId)}/frames`, {
+      method: 'POST',
+      body: form,
+    })
+    if (!res.ok) return false
+    const data = (await res.json().catch(() => null)) as { ok?: boolean; staged?: boolean } | null
+    // If the server already saw the tx on-chain and promoted it, mark synced locally
+    if (data?.ok && data.staged === false) {
+      markHashSynced(input.photoHash)
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Tiny (<1 KB, keepalive-safe) call to bind an already pre-staged R2 object to its
+ * confirmed on-chain shot immediately after `shoot()` succeeds.
+ */
+export async function bindPrestagedFrameToCloud(input: {
+  rollId: bigint | number
+  photoHash: string
+  txHash?: string
+}): Promise<'ok' | 'not-staged' | 'retry'> {
+  if (typeof window === 'undefined') return 'retry'
+  try {
+    const form = new FormData()
+    form.set('bindOnly', '1')
+    form.set('photoHash', input.photoHash)
+    if (input.txHash) form.set('txHash', input.txHash)
+
+    const res = await window.fetch(`/api/rolls/${String(input.rollId)}/frames`, {
+      method: 'POST',
+      body: form,
+      keepalive: true,
+    })
+    if (res.ok) {
+      markHashSynced(input.photoHash)
+      return 'ok'
+    }
+    if (res.status === 404) return 'not-staged'
+    return 'retry'
+  } catch {
+    return 'retry'
+  }
+}
+
+/**
  * Uploads a single shot blob to the owner's private R2 bucket (zero-SIWE: verified server-side
  * via keccak256(bytes) === photoHash + authoritative roll lookup).
  */

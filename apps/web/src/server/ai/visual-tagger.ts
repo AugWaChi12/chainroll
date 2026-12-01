@@ -21,14 +21,74 @@ const COMPACT_PROMPT =
  * Searching any word in a group expands to related visual terms in Postgres without calling any AI API.
  */
 const SYNONYM_GROUPS: readonly (readonly string[])[] = [
-  ['แม่น้ำ', 'river', 'ลำน้ำ', 'คลอง', 'canal', 'เจ้าพระยา', 'chao phraya', 'ริมน้ำ', 'waterfront', 'water', 'น้ำ'],
+  [
+    'แม่น้ำ',
+    'river',
+    'ลำน้ำ',
+    'คลอง',
+    'canal',
+    'เจ้าพระยา',
+    'chao phraya',
+    'ริมน้ำ',
+    'waterfront',
+    'water',
+    'น้ำ',
+  ],
   ['ทะเล', 'sea', 'ocean', 'beach', 'หาด', 'ชายหาด', 'คลื่น', 'wave', 'เกาะ', 'island'],
   ['ภูเขา', 'mountain', 'hill', 'ดอย', 'เขา', 'ป่า', 'forest', 'ธรรมชาติ', 'nature', 'ต้นไม้', 'tree'],
-  ['ท้องฟ้า', 'sky', 'เมฆ', 'cloud', 'พระอาทิตย์ตก', 'sunset', 'พระอาทิตย์ขึ้น', 'sunrise', 'แสงเย็น', 'golden hour'],
+  [
+    'ท้องฟ้า',
+    'sky',
+    'เมฆ',
+    'cloud',
+    'พระอาทิตย์ตก',
+    'sunset',
+    'พระอาทิตย์ขึ้น',
+    'sunrise',
+    'แสงเย็น',
+    'golden hour',
+  ],
   ['กลางคืน', 'night', 'นีออน', 'neon', 'ไฟ', 'lights', 'มืด', 'dark', 'ดึก', 'กลางคืนในเมือง'],
-  ['เมือง', 'city', 'urban', 'ตึก', 'building', 'ถนน', 'street', 'สตรีท', 'รถ', 'car', 'รถไฟฟ้า', 'train'],
-  ['คาเฟ่', 'cafe', 'coffee', 'กาแฟ', 'ร้านกาแฟ', 'ในร่ม', 'indoor', 'โต๊ะ', 'table', 'หน้าต่าง', 'window'],
-  ['อาหาร', 'food', 'ขนม', 'dessert', 'เครื่องดื่ม', 'drink', 'ชา', 'tea', 'ราเมน', 'ก๋วยเตี๋ยว', 'street food'],
+  [
+    'เมือง',
+    'city',
+    'urban',
+    'ตึก',
+    'building',
+    'ถนน',
+    'street',
+    'สตรีท',
+    'รถ',
+    'car',
+    'รถไฟฟ้า',
+    'train',
+  ],
+  [
+    'คาเฟ่',
+    'cafe',
+    'coffee',
+    'กาแฟ',
+    'ร้านกาแฟ',
+    'ในร่ม',
+    'indoor',
+    'โต๊ะ',
+    'table',
+    'หน้าต่าง',
+    'window',
+  ],
+  [
+    'อาหาร',
+    'food',
+    'ขนม',
+    'dessert',
+    'เครื่องดื่ม',
+    'drink',
+    'ชา',
+    'tea',
+    'ราเมน',
+    'ก๋วยเตี๋ยว',
+    'street food',
+  ],
   ['คน', 'person', 'people', 'พอร์ตเทรต', 'portrait', 'ผู้หญิง', 'woman', 'ผู้ชาย', 'man', 'ยิ้ม', 'smile'],
   ['แมว', 'cat', 'kitten', 'เหมียว', 'สัตว์เลี้ยง', 'pet'],
   ['หมา', 'สุนัข', 'dog', 'puppy', 'สัตว์เลี้ยง', 'pet'],
@@ -67,21 +127,52 @@ export function expandVisualQuery(raw: string): string[] {
 export function defaultSceneTags(scene: string): string[] {
   switch (scene) {
     case 'nature':
-      return ['ธรรมชาติ', 'nature', 'แม่น้ำ', 'river', 'ภูเขา', 'mountain', 'ต้นไม้', 'tree', 'ท้องฟ้า', 'sky', 'แสงเย็น', 'golden hour']
+      return [
+        'ธรรมชาติ',
+        'nature',
+        'แม่น้ำ',
+        'river',
+        'ภูเขา',
+        'mountain',
+        'ต้นไม้',
+        'tree',
+        'ท้องฟ้า',
+        'sky',
+        'แสงเย็น',
+        'golden hour',
+      ]
     case 'night':
       return ['กลางคืน', 'night', 'นีออน', 'neon', 'เมือง', 'city', 'ถนน', 'street', 'ไฟ', 'lights']
     case 'portrait':
-      return ['พอร์ตเทรต', 'portrait', 'คน', 'person', 'ผู้คน', 'people', 'แสงธรรมชาติ', 'natural light']
+      return [
+        'พอร์ตเทรต',
+        'portrait',
+        'คน',
+        'person',
+        'ผู้คน',
+        'people',
+        'แสงธรรมชาติ',
+        'natural light',
+      ]
     case 'indoor':
-      return ['คาเฟ่', 'cafe', 'กาแฟ', 'coffee', 'ในร่ม', 'indoor', 'หน้าต่าง', 'window', 'อบอุ่น', 'warm']
+      return [
+        'คาเฟ่',
+        'cafe',
+        'กาแฟ',
+        'coffee',
+        'ในร่ม',
+        'indoor',
+        'หน้าต่าง',
+        'window',
+        'อบอุ่น',
+        'warm',
+      ]
     default:
       return ['ฟิล์ม', 'film', '35mm', 'analog']
   }
 }
 
-export function parseGeminiVisualResponse(
-  rawText: string,
-): {
+export function parseGeminiVisualResponse(rawText: string): {
   tags: string[]
   description: string
   nsfw: boolean
@@ -142,7 +233,9 @@ export function parseGeminiVisualResponse(
   }
 }
 
-async function loadImageAsBase64(imageSource: string): Promise<{ mimeType: string; data: string } | null> {
+async function loadImageAsBase64(
+  imageSource: string,
+): Promise<{ mimeType: string; data: string } | null> {
   if (!imageSource) return null
 
   // 1. Data URL
@@ -221,10 +314,7 @@ export async function tagPhotoWithGemini(
   const body = {
     contents: [
       {
-        parts: [
-          { text: prompt },
-          { inlineData: { mimeType: img.mimeType, data: img.data } },
-        ],
+        parts: [{ text: prompt }, { inlineData: { mimeType: img.mimeType, data: img.data } }],
       },
     ],
     generationConfig: {

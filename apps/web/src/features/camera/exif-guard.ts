@@ -97,10 +97,14 @@ function parseJpegExif(buf: ArrayBuffer): {
           const entry = ifd0 + 2 + i * 12
           if (entry + 12 > view.byteLength) break
           const tag = view.getUint16(entry, littleEndian)
-          if (tag === 0x010f) result.make = readStringTag(view, tiffStart, entry, littleEndian) ?? undefined
-          else if (tag === 0x0110) result.model = readStringTag(view, tiffStart, entry, littleEndian) ?? undefined
-          else if (tag === 0x0132) result.dateTime = readStringTag(view, tiffStart, entry, littleEndian) ?? undefined
-          else if (tag === 0x8769) exifIfdOffset = tiffStart + view.getUint32(entry + 8, littleEndian)
+          if (tag === 0x010f)
+            result.make = readStringTag(view, tiffStart, entry, littleEndian) ?? undefined
+          else if (tag === 0x0110)
+            result.model = readStringTag(view, tiffStart, entry, littleEndian) ?? undefined
+          else if (tag === 0x0132)
+            result.dateTime = readStringTag(view, tiffStart, entry, littleEndian) ?? undefined
+          else if (tag === 0x8769)
+            exifIfdOffset = tiffStart + view.getUint32(entry + 8, littleEndian)
         }
 
         if (exifIfdOffset && exifIfdOffset + 2 <= view.byteLength) {

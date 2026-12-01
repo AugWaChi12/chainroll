@@ -2,9 +2,11 @@
 
 import { getStock, type EncodedPhoto } from '@/features/film'
 import {
+  bindPrestagedFrameToCloud,
   claimRollOnPage,
   developRollOnPage,
   photoStore,
+  prestageFrameToPrivateCloud,
   shootFrameOnPage,
   syncAllLocalRollsToCloud,
   uploadFrameToPrivateCloud,
@@ -43,6 +45,7 @@ export function useRollSession(defaultFrames: number) {
   const [autoConfirm, setAutoConfirm] = useState<boolean>(false)
   const urls = useRef<string[]>([])
   const txInFlightRef = useRef(false)
+  const prestagePromisesRef = useRef<Map<string, Promise<boolean>>>(new Map())
 
   // load the roll's photos from IndexedDB whenever the roll changes
   useEffect(() => {
@@ -64,7 +67,6 @@ export function useRollSession(defaultFrames: number) {
 
   // Background sweep of any unsynced confirmed frames in IndexedDB whenever camera opens or device comes back online
   useEffect(() => {
-    if (!wallet.address) return
     const runSweep = () => {
       void syncAllLocalRollsToCloud(activeChain.id)
     }
@@ -254,6 +256,34 @@ export function useRollSession(defaultFrames: number) {
                 .catch(() => {})
             }
 
+            // If the photo was already pre-staged on shutter press, wait briefly for it to finish
+            // and use the instant 0-byte keepalive bind; otherwise fall back to full upload with retry.
+            const hashKey = task.digest.toLowerCase()
+            const prestagePromise = prestagePromisesRef.current.get(hashKey)
+            let wasPrestaged = false
+            if (prestagePromise) {
+              wasPrestaged = await Promise.race([
+                prestagePromise,
+                new Promise<boolean>((r) => setTimeout(() => r(false), 3000)),
+              ])
+            }
+
+            if (wasPrestaged) {
+              for (const delayMs of [0, 1000, 2500]) {
+                if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs))
+                const bindStatus = await bindPrestagedFrameToCloud({
+                  rollId: roll.id,
+                  photoHash: task.digest,
+                  txHash,
+                })
+                if (bindStatus === 'ok') {
+                  prestagePromisesRef.current.delete(hashKey)
+                  return
+                }
+                if (bindStatus === 'not-staged') break
+              }
+            }
+
             let blob = inMemoryBlob
             if (!blob || blob.size === 0) {
               const stored = await photoStore.listRoll(capturedRollKey)
@@ -272,7 +302,10 @@ export function useRollSession(defaultFrames: number) {
                 blob,
                 txHash,
               })
-              if (ok) break
+              if (ok) {
+                prestagePromisesRef.current.delete(hashKey)
+                break
+              }
             }
           })()
         } else if (task.kind === 'develop') {
@@ -359,6 +392,17 @@ export function useRollSession(defaultFrames: number) {
       urls.current.push(url)
       setShots((prev) => [...prev, { ...record, url }])
       await photoStore.put(record)
+
+      // Upload-First (Pre-stage): push the ~250KB photo to R2 IMMEDIATELY on shutter press,
+      // while the user reads the HUD / switches to KUB Wallet to sign.
+      // Unconfirmed photos are automatically purged at midnight (00:00 Asia/Bangkok).
+      const prestagePromise = prestageFrameToPrivateCloud({
+        rollId: roll.id,
+        frame: nextFrame,
+        photoHash: record.hash,
+        blob: photo.blob,
+      })
+      prestagePromisesRef.current.set(record.hash.toLowerCase(), prestagePromise)
 
       const stock = getStock(filmId)
       const task: BlockHudTask = {

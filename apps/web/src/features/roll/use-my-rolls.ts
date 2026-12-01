@@ -69,9 +69,7 @@ export function useMyRolls(address: Address | null) {
 
     const directOwnerIds = Array.isArray(ownerRollIds.data) ? [...ownerRollIds.data] : []
 
-    return [
-      ...new Set([...directOwnerIds, ...onChainScan, ...localIds, ...dbOwnerIds].map(String)),
-    ]
+    return [...new Set([...directOwnerIds, ...onChainScan, ...localIds, ...dbOwnerIds].map(String))]
       .map(BigInt)
       .filter((id) => id > 0n)
       .sort((a, b) => (b > a ? 1 : -1))
@@ -141,7 +139,7 @@ export function useMyRolls(address: Address | null) {
 export function useRoll(rollId: bigint | null) {
   const onPageRolls = useOnPageRolls()
   const onPageMatch =
-    rollId !== null ? onPageRolls.find((r) => BigInt(r.id) === rollId) ?? null : null
+    rollId !== null ? (onPageRolls.find((r) => BigInt(r.id) === rollId) ?? null) : null
 
   const q = useReadContract({
     address: chainRollContract!,

@@ -28,11 +28,7 @@ export type RateLimitResult = {
   retryAfterSec: number
 }
 
-export function checkRateLimit(
-  key: string,
-  limit: number,
-  windowMs: number,
-): RateLimitResult {
+export function checkRateLimit(key: string, limit: number, windowMs: number): RateLimitResult {
   const now = Date.now()
   const cutoff = now - windowMs
   const cur = buckets.get(key) ?? { timestamps: [] }

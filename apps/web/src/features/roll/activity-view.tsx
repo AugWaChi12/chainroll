@@ -56,7 +56,10 @@ type LiveActivityItem = {
   timestamp: number
 }
 
-const KIND_BADGE: Record<LiveActivityKind, { label: string; tone: 'neutral' | 'frame' | 'success' | 'warning' }> = {
+const KIND_BADGE: Record<
+  LiveActivityKind,
+  { label: string; tone: 'neutral' | 'frame' | 'success' | 'warning' }
+> = {
   post: { label: 'POST', tone: 'neutral' },
   roll: { label: 'ROLL', tone: 'frame' },
   print: { label: '1/1 PRINT', tone: 'success' },
@@ -125,7 +128,9 @@ export function ActivityView() {
       setRecords(all.filter((r) => r.rollKey.startsWith(prefix)))
     })
     void fetch('/api/activity?limit=50', { cache: 'no-store' })
-      .then((res) => (res.ok ? (res.json() as Promise<{ ok?: boolean; items?: LiveActivityItem[] }>) : null))
+      .then((res) =>
+        res.ok ? (res.json() as Promise<{ ok?: boolean; items?: LiveActivityItem[] }>) : null,
+      )
       .then((data) => {
         if (!alive || !data?.ok || !Array.isArray(data.items)) return
         setLiveItems(data.items)

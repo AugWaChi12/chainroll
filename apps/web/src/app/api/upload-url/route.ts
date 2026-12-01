@@ -45,7 +45,10 @@ export async function POST(req: Request) {
 
   const r2 = getR2Config()
   if (!r2) {
-    return NextResponse.json({ ok: false, r2Enabled: false, error: 'R2 not configured' }, { status: 503 })
+    return NextResponse.json(
+      { ok: false, r2Enabled: false, error: 'R2 not configured' },
+      { status: 503 },
+    )
   }
 
   let body: unknown

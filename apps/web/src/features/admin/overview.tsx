@@ -206,7 +206,17 @@ export function AdminOverview() {
               onClick={() =>
                 downloadCsv(
                   'chainroll-recent-shots.csv',
-                  ['id', 'frame', 'shooter', 'handle', 'film', 'wallet', 'txHash', 'status', 'minutesAgo'],
+                  [
+                    'id',
+                    'frame',
+                    'shooter',
+                    'handle',
+                    'film',
+                    'wallet',
+                    'txHash',
+                    'status',
+                    'minutesAgo',
+                  ],
                   recentShots.map((r) => [
                     r.id,
                     r.frame,

@@ -18,12 +18,7 @@ export type PrintOffer = {
 }
 
 export type PrintProvenanceKind =
-  | 'minted'
-  | 'listed'
-  | 'offer_made'
-  | 'offer_cancelled'
-  | 'offer_accepted'
-  | 'bought'
+  'minted' | 'listed' | 'offer_made' | 'offer_cancelled' | 'offer_accepted' | 'bought'
 
 export type PrintProvenanceEvent = {
   id: string
@@ -371,8 +366,7 @@ export function getPrintForPost(
 ): PrintEdition | undefined {
   return prints.find(
     (p) =>
-      p.postId === postId ||
-      (photoHash && p.photoHash.toLowerCase() === photoHash.toLowerCase()),
+      p.postId === postId || (photoHash && p.photoHash.toLowerCase() === photoHash.toLowerCase()),
   )
 }
 
@@ -507,9 +501,7 @@ export function buyPrintEdition(input: { tokenId: number; buyer: string }): bool
             ownerHandle: buyerHandle,
             askPriceKub: null,
             lastSaleKub: price,
-            offers: p.offers.filter(
-              (o) => o.bidder.toLowerCase() !== input.buyer.toLowerCase(),
-            ),
+            offers: p.offers.filter((o) => o.bidder.toLowerCase() !== input.buyer.toLowerCase()),
             history: [
               {
                 id: `ev-${now}`,
@@ -591,11 +583,7 @@ export function makePrintOffer(input: {
   return { ok: true }
 }
 
-export function cancelPrintOffer(input: {
-  tokenId: number
-  offerId: string
-  bidder: string
-}) {
+export function cancelPrintOffer(input: { tokenId: number; offerId: string; bidder: string }) {
   hydrateOnce()
   const now = Date.now()
   const txHash = genTxHash()
@@ -724,7 +712,10 @@ export function makePreMintOffer(input: {
     ...state,
     preMintOffers: {
       ...state.preMintOffers,
-      [key]: [offer, ...existing.filter((o) => o.bidder.toLowerCase() !== input.bidder.toLowerCase())],
+      [key]: [
+        offer,
+        ...existing.filter((o) => o.bidder.toLowerCase() !== input.bidder.toLowerCase()),
+      ],
     },
   }
   persist()
@@ -733,11 +724,7 @@ export function makePreMintOffer(input: {
   return { ok: true, offer }
 }
 
-export function cancelPreMintOffer(input: {
-  photoHash: string
-  offerId: string
-  bidder: string
-}) {
+export function cancelPreMintOffer(input: { photoHash: string; offerId: string; bidder: string }) {
   hydrateOnce()
   const key = input.photoHash.toLowerCase()
   const existing = state.preMintOffers[key] ?? []

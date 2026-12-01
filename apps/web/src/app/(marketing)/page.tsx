@@ -1,5 +1,6 @@
 import { LandingInteractive } from '@/features/film'
 import { LocaleSwitcher } from '@/features/i18n'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@chainroll/ui'
 import { Aperture } from 'lucide-react'
 import { useTranslations } from 'next-intl'
@@ -12,7 +13,10 @@ export default function LandingPage() {
     <div className="min-h-dvh overflow-x-clip">
       {/* top bar */}
       <header className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:px-4 md:px-8">
-        <Link href="/" className="flex shrink-0 items-center gap-1.5 font-display text-lg sm:gap-2 sm:text-xl">
+        <Link
+          href="/"
+          className="flex shrink-0 items-center gap-1.5 font-display text-lg sm:gap-2 sm:text-xl"
+        >
           <Aperture className="size-5 text-accent" aria-hidden />
           ChainRoll
         </Link>
@@ -25,6 +29,7 @@ export default function LandingPage() {
               <Link href={k === 'how' ? '/how-it-works' : `/${k}`}>{t(`nav.${k}`)}</Link>
             </Button>
           ))}
+          <ThemeToggle className="mx-1" />
           <LocaleSwitcher className="mx-1" />
           <Button variant="inverse" size="sm" asChild>
             <Link href="/camera">{t('ctaCamera')}</Link>

@@ -285,7 +285,12 @@ export function VerifyView({ initialHash }: { initialHash?: string }) {
               </div>
             )}
 
-            <div className={cn('flex flex-col gap-4', result.imageUrl ? 'md:col-span-8' : 'md:col-span-12')}>
+            <div
+              className={cn(
+                'flex flex-col gap-4',
+                result.imageUrl ? 'md:col-span-8' : 'md:col-span-12',
+              )}
+            >
               {result.caption && (
                 <p className="border-l-2 border-frame pl-3 text-sm leading-relaxed text-fg">
                   “{result.caption}”
@@ -297,7 +302,9 @@ export function VerifyView({ initialHash }: { initialHash?: string }) {
                   <dt className="text-2xs text-fg-subtle">{t('fields.shooter')}</dt>
                   <dd className="mt-0.5 font-medium text-fg">
                     <Link href={`/u/${result.shooter}` as Route} className="hover:underline">
-                      {result.shooterHandle ? `@${result.shooterHandle}` : truncateHash(result.shooter)}
+                      {result.shooterHandle
+                        ? `@${result.shooterHandle}`
+                        : truncateHash(result.shooter)}
                     </Link>
                   </dd>
                 </div>
@@ -328,10 +335,7 @@ export function VerifyView({ initialHash }: { initialHash?: string }) {
                   <div className="sm:col-span-2">
                     <dt className="text-2xs text-fg-subtle">{t('fields.txHash')}</dt>
                     <dd className="mt-0.5">
-                      <TxHash
-                        hash={result.txHash}
-                        explorerUrl={`${explorerBase}/tx/`}
-                      />
+                      <TxHash hash={result.txHash} explorerUrl={`${explorerBase}/tx/`} />
                     </dd>
                   </div>
                 )}
@@ -342,7 +346,9 @@ export function VerifyView({ initialHash }: { initialHash?: string }) {
                   <span className="inline-flex items-center gap-1.5 font-mono text-frame">
                     <Sparkles className="size-3.5" />
                     1/1 PRINT #{String(result.print.tokenId).padStart(2, '0')}
-                    {result.print.askPriceKub ? ` · ${result.print.askPriceKub.toFixed(1)} KUB` : ''}
+                    {result.print.askPriceKub
+                      ? ` · ${result.print.askPriceKub.toFixed(1)} KUB`
+                      : ''}
                   </span>
                   <span className="font-mono text-2xs text-fg-muted">
                     {t('fields.owner')}:{' '}

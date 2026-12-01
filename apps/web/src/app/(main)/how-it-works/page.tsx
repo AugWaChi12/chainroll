@@ -61,10 +61,7 @@ export default async function HowItWorksPage() {
         <h2 className="mb-5 font-display text-2xl">{t('pillarsTitle')}</h2>
         <div className="grid gap-4 md:grid-cols-2">
           {pillars.map((p) => (
-            <div
-              key={p.tag}
-              className="flex flex-col gap-2 border border-border bg-bg-raised p-5"
-            >
+            <div key={p.tag} className="flex flex-col gap-2 border border-border bg-bg-raised p-5">
               <span className="font-mono text-2xs tracking-[0.16em] text-frame">▸ {p.tag}</span>
               <h3 className="font-display text-xl leading-snug">{p.title}</h3>
               <p className="text-sm leading-relaxed text-fg-muted">{p.body}</p>
@@ -81,7 +78,10 @@ export default async function HowItWorksPage() {
         </div>
         <div className="flex flex-col divide-y divide-border border border-border bg-bg-raised">
           {contracts.map((c) => (
-            <div key={c.name} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div
+              key={c.name}
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+            >
               <span className="font-mono text-xs font-medium text-fg">{c.name}</span>
               {c.address && <TxHash hash={c.address} explorerUrl={explorerBase} />}
             </div>

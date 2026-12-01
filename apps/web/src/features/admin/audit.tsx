@@ -176,12 +176,7 @@ export function AdminAudit() {
       </PageHeader>
 
       <div className="px-4 py-6 md:px-8">
-        <DataTable
-          columns={columns}
-          data={filtered}
-          getRowId={(r) => r.id}
-          pageSize={15}
-        />
+        <DataTable columns={columns} data={filtered} getRowId={(r) => r.id} pageSize={15} />
       </div>
     </>
   )

@@ -125,7 +125,11 @@ export async function POST(req: Request) {
       const shooter = rows[0]?.shooter ? String(rows[0].shooter).toLowerCase() : null
       if (shooter && shooter !== session.address) {
         return NextResponse.json(
-          { ok: false, code: 'NOT_PHOTOGRAPHER', error: 'Only photographer can accept pre-mint offers' },
+          {
+            ok: false,
+            code: 'NOT_PHOTOGRAPHER',
+            error: 'Only photographer can accept pre-mint offers',
+          },
           { status: 403 },
         )
       }
@@ -135,11 +139,17 @@ export async function POST(req: Request) {
       const pr = payload.print
       const latestEvent = pr.history[0]
       const authorizedActors = new Set(
-        [pr.photographer, pr.owner, latestEvent?.actor].filter(Boolean).map((a) => a!.toLowerCase()),
+        [pr.photographer, pr.owner, latestEvent?.actor]
+          .filter(Boolean)
+          .map((a) => a!.toLowerCase()),
       )
       if (!authorizedActors.has(session.address)) {
         return NextResponse.json(
-          { ok: false, code: 'FORBIDDEN_PRINT', error: 'Session not authorized for this print action' },
+          {
+            ok: false,
+            code: 'FORBIDDEN_PRINT',
+            error: 'Session not authorized for this print action',
+          },
           { status: 403 },
         )
       }

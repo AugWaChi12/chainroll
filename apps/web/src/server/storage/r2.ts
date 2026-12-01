@@ -60,7 +60,7 @@ function encodeRfc3986(str: string): string {
  */
 export function signR2PresignedUrl(input: {
   config: R2Config
-  method: 'PUT' | 'GET' | 'DELETE'
+  method: 'PUT' | 'GET' | 'HEAD' | 'DELETE'
   bucket: string
   key: string
   expiresInSec: number

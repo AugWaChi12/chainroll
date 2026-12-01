@@ -94,11 +94,7 @@ export function AdminModeration() {
 
       setModerationDecision(activeItem.id, decision, reasonText)
       const actionKey =
-        decision === 'approved'
-          ? 'post.approve'
-          : decision === 'hidden'
-            ? 'post.hide'
-            : 'user.ban'
+        decision === 'approved' ? 'post.approve' : decision === 'hidden' ? 'post.hide' : 'user.ban'
       const auditId = recordAudit({
         actor: address ?? DEFAULT_ACTOR,
         category: 'moderation',
@@ -419,21 +415,21 @@ export function AdminModeration() {
                       onChange={(e) => setNote(e.target.value)}
                     />
                     <div className="flex flex-wrap gap-1.5">
-                      {(['falsePositive', 'spamLink', 'nsfwViolation', 'repeatOffender'] as const).map(
-                        (preset) => {
-                          const text = t(`presets.${preset}`)
-                          return (
-                            <button
-                              key={preset}
-                              type="button"
-                              onClick={() => setNote(text)}
-                              className="rounded-xs border border-border px-2 py-0.5 text-2xs text-fg-muted hover:border-border-strong hover:text-fg"
-                            >
-                              {text}
-                            </button>
-                          )
-                        },
-                      )}
+                      {(
+                        ['falsePositive', 'spamLink', 'nsfwViolation', 'repeatOffender'] as const
+                      ).map((preset) => {
+                        const text = t(`presets.${preset}`)
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setNote(text)}
+                            className="rounded-xs border border-border px-2 py-0.5 text-2xs text-fg-muted hover:border-border-strong hover:text-fg"
+                          >
+                            {text}
+                          </button>
+                        )
+                      })}
                     </div>
                   </div>
                 </div>

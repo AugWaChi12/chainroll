@@ -2,15 +2,7 @@
 
 import { FilmRenderer, getStock, useStockName } from '@/features/film'
 import { ConnectSheet, activeChain, useWallet } from '@/features/wallet'
-import {
-  Badge,
-  Button,
-  EmptyState,
-  RebateLabel,
-  TxHash,
-  cn,
-  truncateHash,
-} from '@chainroll/ui'
+import { Badge, Button, EmptyState, RebateLabel, TxHash, cn, truncateHash } from '@chainroll/ui'
 import {
   Aperture,
   ArrowLeft,
@@ -27,13 +19,7 @@ import { useFormatter, useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import {
-  deletePost,
-  isLikedBy,
-  likeCountOf,
-  toggleLike,
-  useFeedStore,
-} from './post-store'
+import { deletePost, isLikedBy, likeCountOf, toggleLike, useFeedStore } from './post-store'
 import { PostVisual, frameMark } from './post-visual'
 import { getPrintForPost, usePrintMarketStore } from './print-market'
 import { PrintMarketPanel } from './print-market-panel'
@@ -77,7 +63,9 @@ export function PostDetailView({ postId }: { postId: string }) {
   const count = likeCountOf(post)
   const print = getPrintForPost(prints, post.id, post.photoHash)
   const isOwner = Boolean(address && address.toLowerCase() === post.shooter.toLowerCase())
-  const isCollector = Boolean(print && address && address.toLowerCase() === print.owner.toLowerCase())
+  const isCollector = Boolean(
+    print && address && address.toLowerCase() === print.owner.toLowerCase(),
+  )
   // Once minted as a 1/1 Print NFT, exclusive download rights belong strictly to the current NFT owner
   const canDownload = print ? isCollector : isOwner
   // Once a 1/1 Print is sold to another collector, the photographer can no longer delete it
@@ -201,9 +189,7 @@ export function PostDetailView({ postId }: { postId: string }) {
               </Badge>
             </div>
 
-            {post.caption && (
-              <p className="text-md leading-relaxed text-fg">{post.caption}</p>
-            )}
+            {post.caption && <p className="text-md leading-relaxed text-fg">{post.caption}</p>}
 
             {/* Like / Share / Report / Delete */}
             <div className="flex flex-wrap items-center gap-2">
@@ -256,9 +242,7 @@ export function PostDetailView({ postId }: { postId: string }) {
             <div className="flex flex-col gap-2.5 border border-border bg-bg-raised p-4">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="size-4 text-frame" />
-                <span className="text-xs font-semibold text-fg">
-                  {t('detail.proofTitle')}
-                </span>
+                <span className="text-xs font-semibold text-fg">{t('detail.proofTitle')}</span>
               </div>
               <dl className="flex flex-col divide-y divide-border font-mono text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 py-2">

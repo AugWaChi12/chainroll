@@ -104,7 +104,10 @@ export function AdminFilms() {
     query: { enabled: Boolean(chainRollContract) },
   })
 
-  const selectStock = (stock: FilmStock, onChain?: { name: string; frames: number; active: boolean }) => {
+  const selectStock = (
+    stock: FilmStock,
+    onChain?: { name: string; frames: number; active: boolean },
+  ) => {
     setSelectedId(stock.id)
     setName(onChain?.name || stock.name)
     setFrames(onChain?.frames || stock.frames)
@@ -172,11 +175,7 @@ export function AdminFilms() {
         title={t('title')}
         description={t('description')}
         actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => selectStock(EXTRA_STOCK)}
-          >
+          <Button variant="secondary" size="sm" onClick={() => selectStock(EXTRA_STOCK)}>
             <Plus />
             {t('newStock')}
           </Button>
@@ -188,8 +187,7 @@ export function AdminFilms() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {ALL_STOCKS.map((stock, idx) => {
             const chainData = onChainFilms.data?.[idx]?.result as
-              | { name: string; frames: number; active: boolean }
-              | undefined
+              { name: string; frames: number; active: boolean } | undefined
             const isRegistered = Boolean(chainData && chainData.frames > 0)
             const isActive = isRegistered ? chainData!.active : stock.id <= 3
             const isSelected = stock.id === selectedId

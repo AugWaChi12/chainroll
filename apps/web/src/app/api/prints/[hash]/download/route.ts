@@ -10,10 +10,7 @@ export const dynamic = 'force-dynamic'
  * Issues a 60-second signed GET URL from `chainroll-private` ONLY if the caller's
  * verified SIWE session is the rightful owner (current 1/1 Print owner, or photographer if unminted).
  */
-export async function GET(
-  req: Request,
-  context: { params: Promise<{ hash: string }> },
-) {
+export async function GET(req: Request, context: { params: Promise<{ hash: string }> }) {
   const ip = clientIpFromRequest(req)
   const rl = checkRateLimit(`download:${ip}`, 20, 60_000)
   if (!rl.allowed) {
