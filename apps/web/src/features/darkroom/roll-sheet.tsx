@@ -57,6 +57,10 @@ export function RollSheet({ rollId }: { rollId: bigint }) {
   const [reviewIndex, setReviewIndex] = useState<number | null>(null)
   const [composerFrame, setComposerFrame] = useState<number | null>(null)
   const [exportingSheet, setExportingSheet] = useState(false)
+  const [confirmingProgress, setConfirmingProgress] = useState<{
+    done: number
+    total: number
+  } | null>(null)
   const [tx, dispatch] = useReducer(txReducer, { status: 'idle' })
   const [hudTask, setHudTask] = useState<BlockHudTask | null>(null)
 
@@ -121,6 +125,9 @@ export function RollSheet({ rollId }: { rollId: bigint }) {
   const effectiveWindow = remainingSec <= 15 ? 15 : delaySec
   const progress = stage === 'developing' ? 1 - Math.min(1, remainingSec / effectiveWindow) : 0
   const viewable = shots.filter(Boolean) as Shot[]
+  const unconfirmedLocalCount = shots.filter((s): s is Shot =>
+    Boolean(s && s.blob.size > 0 && s.status !== 'confirmed'),
+  ).length
 
   const develop = (early = false) => {
     dispatch({ type: 'reset' })
@@ -155,6 +162,62 @@ export function RollSheet({ rollId }: { rollId: bigint }) {
     }
     setHudTask({ ...hudTask, stage: 'signing', errorCode: undefined })
     try {
+      // Auto-confirm any unconfirmed/failed local shots on this roll BEFORE calling develop()
+      // so no shot is permanently locked out once the roll enters the developing tank.
+      const localRows = await photoStore.listRoll(`${activeChain.id}:${roll.id}`)
+      const pendingToConfirm = localRows.filter((s) => s.status !== 'confirmed')
+      if (pendingToConfirm.length > 0) {
+        setConfirmingProgress({ done: 0, total: pendingToConfirm.length })
+        for (let idx = 0; idx < pendingToConfirm.length; idx++) {
+          const shot = pendingToConfirm[idx]!
+          const shotTx = await w.adapter.shoot(roll.id, shot.hash, {
+            onEvent: (e) => {
+              dispatch(e)
+              if (e.type === 'submitted') {
+                void photoStore.patch(shot.hash, { txHash: e.hash })
+              }
+            },
+          })
+          await photoStore.patch(shot.hash, {
+            status: 'confirmed',
+            txHash: shotTx,
+            errorCode: undefined,
+            errorReason: undefined,
+          })
+          setConfirmingProgress({ done: idx + 1, total: pendingToConfirm.length })
+
+          // Sync confirmed shot to Postgres & private R2 in the background
+          if (typeof window !== 'undefined') {
+            void window
+              .fetch('/api/state', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  type: 'roll.shoot',
+                  rollId: Number(roll.id),
+                  frame: shot.frame,
+                  photoHash: shot.hash,
+                  txHash: shotTx,
+                }),
+              })
+              .catch(() => {})
+          }
+          if (shot.blob.size > 0) {
+            void uploadFrameToPrivateCloud({
+              rollId: roll.id,
+              frame: shot.frame,
+              photoHash: shot.hash,
+              filmId: shot.filmId || roll.filmId,
+              frames: roll.frames,
+              blob: shot.blob,
+              txHash: shotTx,
+            })
+          }
+        }
+        setConfirmingProgress(null)
+        syncNow()
+      }
+
       let txHash: `0x${string}` | undefined
       const fn = hudTask.early ? w.adapter.developEarly : w.adapter.develop
       await fn(roll.id, {
@@ -171,6 +234,7 @@ export function RollSheet({ rollId }: { rollId: bigint }) {
         setHudTask((cur) => (cur?.stage === 'confirmed' ? null : cur))
       }, 2400)
     } catch (e) {
+      setConfirmingProgress(null)
       const { code } = classifyTxError(e)
       setHudTask({ ...hudTask, stage: 'failed', errorCode: code })
     } finally {
@@ -214,21 +278,33 @@ export function RollSheet({ rollId }: { rollId: bigint }) {
                 <p className="text-sm text-fg-muted">
                   {t('panel.shooting', { left: roll.frames - roll.framesUsed })}
                 </p>
+                {unconfirmedLocalCount > 0 && !confirmingProgress && (
+                  <p className="font-mono text-2xs text-warning">
+                    {t('panel.pendingFramesNotice', { count: unconfirmedLocalCount })}
+                  </p>
+                )}
+                {confirmingProgress && (
+                  <p className="font-mono text-2xs text-frame">
+                    {t('panel.autoConfirmingFrames', confirmingProgress)}
+                  </p>
+                )}
                 {tx.status === 'failed' && (
                   <p className="text-sm text-danger">{t(`errors.${tx.code}`)}</p>
                 )}
               </div>
               {isOwner && (
                 <div className="flex flex-wrap items-center gap-2">
-                  {roll.framesUsed > 0 && (
+                  {(roll.framesUsed > 0 || unconfirmedLocalCount > 0) && (
                     <Button
                       variant="secondary"
                       size="sm"
-                      disabled={isBusy(tx)}
+                      disabled={isBusy(tx) || Boolean(confirmingProgress)}
                       onClick={() => void develop(true)}
                     >
                       <Beaker />
-                      {isBusy(tx) ? t('panel.developing') : t('panel.developEarly')}
+                      {isBusy(tx) || confirmingProgress
+                        ? t('panel.developing')
+                        : t('panel.developEarly')}
                     </Button>
                   )}
                   <Button variant="primary" size="sm" asChild>
@@ -248,6 +324,16 @@ export function RollSheet({ rollId }: { rollId: bigint }) {
                 <p className="text-sm text-fg-muted">
                   {t('panel.fullBody', { minutes: Math.round(delaySec / 60) })}
                 </p>
+                {unconfirmedLocalCount > 0 && !confirmingProgress && (
+                  <p className="font-mono text-2xs text-warning">
+                    {t('panel.pendingFramesNotice', { count: unconfirmedLocalCount })}
+                  </p>
+                )}
+                {confirmingProgress && (
+                  <p className="font-mono text-2xs text-frame">
+                    {t('panel.autoConfirmingFrames', confirmingProgress)}
+                  </p>
+                )}
                 {tx.status === 'failed' && (
                   <p className="text-sm text-danger">{t(`errors.${tx.code}`)}</p>
                 )}
@@ -558,7 +644,7 @@ function useRollShots(
       urls.forEach((u) => URL.revokeObjectURL(u))
       urls = []
     }
-  }, [rollId])
+  }, [rollId, syncNonce])
 
   const rollFilmId = roll?.filmId ?? 0
   const rollFrames = roll?.frames ?? 0

@@ -777,7 +777,9 @@
       "postSoon": "โพสต์ (เร็ว ๆ นี้)",
       "postToFeed": "เลือกรูปโพสต์ลงฟีด",
       "exportSheet": "อัดแผ่น Contact Sheet (PNG)",
-      "exportingSheet": "กำลังอัดแผ่นฟิล์ม…"
+      "exportingSheet": "กำลังอัดแผ่นฟิล์ม…",
+      "pendingFramesNotice": "มี {count} เฟรมที่ยังไม่ยืนยันบนบล็อก — ระบบจะยืนยันให้อัตโนมัติก่อนส่งล้างฟิล์ม",
+      "autoConfirmingFrames": "กำลังยืนยันเฟรมที่ค้างบน KUB Chain ({done}/{total})…"
     },
     "errors": {
       "rejected": "ยกเลิกในกระเป๋า",

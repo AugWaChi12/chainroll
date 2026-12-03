@@ -841,7 +841,9 @@
       "postSoon": "Post (soon)",
       "postToFeed": "Post a frame to feed",
       "exportSheet": "Export Contact Sheet (PNG)",
-      "exportingSheet": "Rendering sheet…"
+      "exportingSheet": "Rendering sheet…",
+      "pendingFramesNotice": "{count} unconfirmed frame(s) on this device will be auto-confirmed on-chain when you send to develop.",
+      "autoConfirmingFrames": "Auto-confirming {done}/{total} pending frames on KUB Chain…"
     },
     "errors": {
       "rejected": "Cancelled in your wallet",
