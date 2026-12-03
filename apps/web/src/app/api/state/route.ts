@@ -94,8 +94,8 @@ export async function POST(req: Request) {
     )
   }
 
-  // 3. Enforce on-chain Admin / Curator RBAC for audit mutations
-  if (payload.type === 'audit.record' || payload.type === 'audit.remove') {
+  // 3. Enforce on-chain Admin / Curator RBAC for audit mutations (append-only)
+  if (payload.type === 'audit.record') {
     const allowed = await isOnChainAdminOrCurator(session.address)
     if (!allowed) {
       return NextResponse.json(

@@ -118,7 +118,7 @@ export const dbMutationSchema = z.discriminatedUnion('type', [
     type: z.literal('post.report'),
     postId: z.string().min(1).max(80),
     reporter: ethAddress,
-    reason: z.enum(['nsfw', 'spam', 'copyright', 'harassment']),
+    reason: z.enum(['nsfw', 'spam', 'copyright', 'harassment', 'pdpa']),
     note: z.string().max(300).optional(),
   }),
   z.object({
@@ -158,16 +158,12 @@ export const dbMutationSchema = z.discriminatedUnion('type', [
     entry: z.object({
       id: z.string().min(1).max(80),
       actor: ethAddress,
-      category: z.enum(['moderation', 'films', 'users', 'gas', 'contract']),
+      category: z.enum(['moderation', 'films', 'users', 'gas', 'contract', 'ops']),
       action: z.string().min(1).max(120),
       target: z.string().min(1).max(160),
       detail: z.string().max(500),
       txHash: optionalHexHash,
     }),
-  }),
-  z.object({
-    type: z.literal('audit.remove'),
-    id: z.string().min(1).max(80),
   }),
   z.object({
     type: z.literal('roll.claim'),

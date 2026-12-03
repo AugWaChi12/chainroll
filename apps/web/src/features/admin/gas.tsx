@@ -1,6 +1,5 @@
 'use client'
 
-import { useWallet } from '@/features/wallet'
 import {
   Badge,
   Button,
@@ -12,13 +11,17 @@ import {
   truncateHash,
   type ColumnDef,
 } from '@chainroll/ui'
-import { Check, Fuel, ShieldBan, TriangleAlert } from 'lucide-react'
+import { Check, Download, Flame, Fuel, Loader2, ShieldBan } from 'lucide-react'
 import { useFormatter, useTranslations } from 'next-intl'
 import { useMemo, useState } from 'react'
-import { recordAudit } from './audit-store'
-import { initialSpenders, kpis, type SpenderRow } from './mock-data'
-
-const DEFAULT_ACTOR = '0x243d78f9c2a0114e9b6c88a12f00431d9a4c9350'
+import {
+  downloadCsv,
+  saveGasPolicy,
+  toggleSpenderRateLimit,
+  useAdminStore,
+  type LiveGasPolicy,
+  type LiveSpenderRow,
+} from './audit-store'
 
 const STATUS_TONE = {
   normal: 'success',
@@ -29,47 +32,84 @@ const STATUS_TONE = {
 export function AdminGas() {
   const t = useTranslations('admin.gas')
   const format = useFormatter()
-  const { address } = useWallet()
+  const { gasPolicy, topSpenders, kpis, permissions } = useAdminStore()
 
-  const [freeRollsPerDay, setFreeRollsPerDay] = useState<number>(1)
-  const [gaslessTxPerUser, setGaslessTxPerUser] = useState<number>(26)
-  const [dailyBudgetKub, setDailyBudgetKub] = useState<number>(100)
-  const [maxTxPerMin, setMaxTxPerMin] = useState<number>(3)
-  const [savedToast, setSavedToast] = useState<boolean>(false)
-  const [spenders, setSpenders] = useState<SpenderRow[]>(initialSpenders)
+  const [draft, setDraft] = useState<Partial<LiveGasPolicy>>({})
+  const [saving, setSaving] = useState(false)
+  const [savedToast, setSavedToast] = useState(false)
+  const [togglingAddr, setTogglingAddr] = useState<string | null>(null)
 
-  const daysLeft = Math.floor(kpis.relayer.balance / kpis.relayer.burnPerDay)
+  const freeRollsPerDay = draft.freeRollsPerDay ?? gasPolicy.freeRollsPerDay
+  const gaslessTxPerUser = draft.gaslessTxPerUser ?? gasPolicy.gaslessTxPerUser
+  const dailyBudgetKub = draft.dailyBudgetKub ?? gasPolicy.dailyBudgetKub
+  const maxTxPerMin = draft.maxTxPerMin ?? gasPolicy.maxTxPerMin
 
-  const savePolicy = () => {
-    recordAudit({
-      actor: address ?? DEFAULT_ACTOR,
-      category: 'gas',
-      action: 'quota.update',
-      target: 'Global Quota Policy',
-      detail: `freeRolls=${freeRollsPerDay}/day · gaslessTx=${gaslessTxPerUser}/day · budget=${dailyBudgetKub} KUB/day · maxRate=${maxTxPerMin} tx/min`,
-    })
-    setSavedToast(true)
-    window.setTimeout(() => setSavedToast(false), 3000)
+  const totalKubGas = useMemo(
+    () => topSpenders.reduce((sum, s) => sum + s.kubSpent, 0),
+    [topSpenders],
+  )
+  const flaggedCount = useMemo(
+    () => topSpenders.filter((s) => s.status !== 'normal').length,
+    [topSpenders],
+  )
+
+  const handleSavePolicy = async () => {
+    if (!permissions.canManagePolicy) return
+    setSaving(true)
+    try {
+      const ok = await saveGasPolicy({
+        freeRollsPerDay,
+        gaslessTxPerUser,
+        dailyBudgetKub,
+        maxTxPerMin,
+      })
+      if (ok) {
+        setDraft({})
+        setSavedToast(true)
+        window.setTimeout(() => setSavedToast(false), 3000)
+      }
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const toggleRateLimit = (row: SpenderRow) => {
-    const nextStatus: SpenderRow['status'] = row.status === 'limited' ? 'normal' : 'limited'
-    setSpenders((prev) =>
-      prev.map((s) => (s.address === row.address ? { ...s, status: nextStatus } : s)),
+  const handleToggleRateLimit = async (row: LiveSpenderRow) => {
+    if (!permissions.canManagePolicy) return
+    setTogglingAddr(row.address)
+    try {
+      await toggleSpenderRateLimit(row.address, row.status !== 'limited')
+    } finally {
+      setTogglingAddr(null)
+    }
+  }
+
+  const exportGasTankReport = () => {
+    downloadCsv(
+      `chainroll-kub-gas-tank-report-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        'address',
+        'handle',
+        'wallet',
+        'tx_24h',
+        'tx_total',
+        'est_gas_kub',
+        'est_burnt_kub_eip1559',
+        'status',
+      ],
+      topSpenders.map((s) => [
+        s.address,
+        s.handle ?? '',
+        s.wallet,
+        s.txToday,
+        s.txTotal,
+        s.kubSpent.toFixed(6),
+        s.kubBurnt.toFixed(6),
+        s.status,
+      ]),
     )
-    recordAudit({
-      actor: address ?? DEFAULT_ACTOR,
-      category: 'gas',
-      action: nextStatus === 'limited' ? 'quota.limit' : 'quota.unlimit',
-      target: row.handle ?? row.address,
-      detail:
-        nextStatus === 'limited'
-          ? `Rate-limited at ${row.txPerMin} tx/min (${row.txToday} tx today)`
-          : 'Rate-limit lifted',
-    })
   }
 
-  const columns = useMemo<ColumnDef<SpenderRow, unknown>[]>(
+  const columns = useMemo<ColumnDef<LiveSpenderRow, unknown>[]>(
     () => [
       {
         id: 'account',
@@ -89,7 +129,7 @@ export function AdminGas() {
         header: t('cols.wallet'),
         cell: ({ getValue }) => (
           <span className="text-xs text-fg-muted">
-            {getValue() === 'bitkub-next' ? 'Bitkub NEXT' : 'MetaMask'}
+            {getValue() === 'bitkub-next' ? 'KUB Wallet' : 'Web3 Wallet'}
           </span>
         ),
       },
@@ -101,35 +141,29 @@ export function AdminGas() {
         ),
       },
       {
-        accessorKey: 'txPerMin',
-        header: t('cols.txPerMin'),
-        cell: ({ getValue }) => {
-          const v = Number(getValue())
-          return (
-            <span
-              className={
-                v >= maxTxPerMin
-                  ? 'font-mono text-xs tabular text-danger'
-                  : 'font-mono text-xs tabular text-fg'
-              }
-            >
-              {v.toFixed(1)} / min
-            </span>
-          )
-        },
+        accessorKey: 'txTotal',
+        header: 'Total Txs',
+        cell: ({ getValue }) => (
+          <span className="font-mono text-xs tabular text-fg-muted">
+            {format.number(Number(getValue()))}
+          </span>
+        ),
       },
       {
         accessorKey: 'kubSpent',
         header: t('cols.kubSpent'),
-        cell: ({ getValue }) => (
-          <span className="font-mono text-xs tabular">{Number(getValue()).toFixed(3)} KUB</span>
+        cell: ({ row }) => (
+          <div className="flex flex-col font-mono text-xs tabular">
+            <span>{row.original.kubSpent.toFixed(5)} KUB</span>
+            <span className="text-2xs text-frame">🔥 {row.original.kubBurnt.toFixed(6)} burnt</span>
+          </div>
         ),
       },
       {
         accessorKey: 'status',
         header: t('cols.status'),
         cell: ({ getValue }) => {
-          const s = getValue() as SpenderRow['status']
+          const s = getValue() as LiveSpenderRow['status']
           return (
             <Badge tone={STATUS_TONE[s]} dot>
               {t(`status.${s}`)}
@@ -137,142 +171,167 @@ export function AdminGas() {
           )
         },
       },
-      {
-        id: 'actions',
-        header: '',
-        enableSorting: false,
-        cell: ({ row }) => {
-          const isLimited = row.original.status === 'limited'
-          return (
-            <Button
-              variant={isLimited ? 'secondary' : 'danger'}
-              size="sm"
-              onClick={() => toggleRateLimit(row.original)}
-            >
-              <ShieldBan />
-              {isLimited ? t('actions.unlimit') : t('actions.limit')}
-            </Button>
-          )
-        },
-      },
+      ...(permissions.canManagePolicy
+        ? [
+            {
+              id: 'actions',
+              header: '',
+              cell: ({ row }: { row: { original: LiveSpenderRow } }) => {
+                const limited = row.original.status === 'limited'
+                return (
+                  <Button
+                    size="sm"
+                    variant={limited ? 'secondary' : 'danger'}
+                    disabled={togglingAddr === row.original.address}
+                    onClick={() => void handleToggleRateLimit(row.original)}
+                  >
+                    <ShieldBan />
+                    {limited ? t('actions.unlimit') : t('actions.limit')}
+                  </Button>
+                )
+              },
+            },
+          ]
+        : []),
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, format, maxTxPerMin, address],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- actions capture live store state
+    [t, format, permissions.canManagePolicy, togglingAddr],
   )
 
   return (
     <>
-      <PageHeader eyebrow={t('eyebrow')} title={t('title')} description={t('description')} />
+      <PageHeader
+        eyebrow={t('eyebrow')}
+        title={t('title')}
+        description={t('description')}
+        actions={
+          <Button size="sm" variant="secondary" onClick={exportGasTankReport}>
+            <Download />
+            KUB Gas Tank Report (CSV)
+          </Button>
+        }
+      />
 
       <div className="flex flex-col gap-6 px-4 py-6 md:px-8">
-        {daysLeft < 3 && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-4 border border-danger/40 bg-bg-raised px-4 py-3 shadow-[inset_2px_0_0_var(--danger)]"
-          >
-            <TriangleAlert className="size-4 text-danger" aria-hidden />
-            <div className="flex flex-1 flex-col">
-              <span className="text-sm font-medium">
-                {t('relayerAlert.title', { days: daysLeft })}
-              </span>
-              <span className="font-mono text-xs text-fg-muted">
-                {t('relayerAlert.body', {
-                  balance: format.number(kpis.relayer.balance),
-                  burn: format.number(kpis.relayer.burnPerDay),
-                })}
-              </span>
-            </div>
-            <Button variant="danger" size="sm">
-              <Fuel />
-              {t('relayerAlert.topUp')}
-            </Button>
-          </div>
-        )}
-
         <KPIGrid>
           <KPIStat
-            label={t('kpi.balance')}
-            value={`${format.number(kpis.relayer.balance)} KUB`}
-            hint={t('kpi.daysLeft', { days: daysLeft })}
-            tone={daysLeft < 3 ? 'danger' : 'default'}
+            label="Total Est. Gas Used"
+            value={`${totalKubGas.toFixed(4)} KUB`}
+            hint={`${format.number(kpis.shotsTotal)} confirmed shots`}
           />
           <KPIStat
-            label={t('kpi.burnRate')}
-            value={`${format.number(kpis.relayer.burnPerDay)} KUB`}
-            hint={t('kpi.budgetHint', { budget: dailyBudgetKub })}
+            label="Zurich EIP-1559 Burnt"
+            value={`${kpis.estimatedBurntKub.toFixed(6)} KUB`}
+            hint="15% base fee permanently burnt"
           />
-          <KPIStat label={t('kpi.avgShotGas')} value="55,200" hint="~0.00138 KUB @ 25 Gwei" />
+          <KPIStat label={t('kpi.avgShotGas')} value="0.00165 KUB" hint="~54,947 gas @ 30 Gbit" />
           <KPIStat
             label={t('kpi.flaggedAccounts')}
-            value={String(spenders.filter((s) => s.status !== 'normal').length)}
+            value={String(flaggedCount)}
             hint={t('kpi.thresholdHint', { rate: maxTxPerMin })}
-            tone="danger"
+            tone={flaggedCount > 0 ? 'danger' : 'default'}
           />
         </KPIGrid>
 
-        {/* Policy configuration */}
-        <section className="flex flex-col gap-4 border border-border bg-bg-raised p-4 md:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+        {/* Quota Policy Control Form — Persisted in PostgreSQL public.system_policies */}
+        <section className="flex flex-col gap-4 border border-border bg-bg-raised p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold">{t('policyTitle')}</h2>
+              <h2 className="text-sm font-medium">{t('policyTitle')}</h2>
               <p className="text-xs text-fg-muted">{t('policySubtitle')}</p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               {savedToast && (
-                <span className="font-mono text-xs text-success">{t('policySaved')}</span>
+                <Badge tone="success" dot>
+                  <Check className="size-3" /> {t('policySaved')}
+                </Badge>
               )}
-              <Button variant="primary" size="sm" onClick={savePolicy}>
-                <Check />
-                {t('savePolicy')}
-              </Button>
+              <Badge tone="info">PostgreSQL Persistent</Badge>
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Input
-              label={t('fields.freeRolls')}
-              type="number"
-              min={1}
-              max={10}
-              value={String(freeRollsPerDay)}
-              onChange={(e) => setFreeRollsPerDay(Number(e.target.value) || 1)}
-              trailing="rolls"
-            />
-            <Input
-              label={t('fields.gaslessQuota')}
-              type="number"
-              min={0}
-              max={200}
-              value={String(gaslessTxPerUser)}
-              onChange={(e) => setGaslessTxPerUser(Number(e.target.value) || 0)}
-              trailing="tx/day"
-            />
-            <Input
-              label={t('fields.dailyBudget')}
-              type="number"
-              min={10}
-              max={5000}
-              value={String(dailyBudgetKub)}
-              onChange={(e) => setDailyBudgetKub(Number(e.target.value) || 100)}
-              trailing="KUB"
-            />
-            <Input
-              label={t('fields.botThreshold')}
-              type="number"
-              min={1}
-              max={60}
-              step={0.5}
-              value={String(maxTxPerMin)}
-              onChange={(e) => setMaxTxPerMin(Number(e.target.value) || 3)}
-              trailing="tx/min"
-            />
+            <label className="flex flex-col gap-1.5 text-xs text-fg-muted">
+              {t('fields.freeRolls')}
+              <Input
+                type="number"
+                min={1}
+                max={20}
+                disabled={!permissions.canManagePolicy}
+                value={freeRollsPerDay}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, freeRollsPerDay: Math.max(1, Number(e.target.value)) }))
+                }
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-xs text-fg-muted">
+              {t('fields.gaslessQuota')}
+              <Input
+                type="number"
+                min={1}
+                max={500}
+                disabled={!permissions.canManagePolicy}
+                value={gaslessTxPerUser}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, gaslessTxPerUser: Math.max(1, Number(e.target.value)) }))
+                }
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-xs text-fg-muted">
+              {t('fields.dailyBudget')} (KUB)
+              <Input
+                type="number"
+                min={1}
+                max={100000}
+                disabled={!permissions.canManagePolicy}
+                value={dailyBudgetKub}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, dailyBudgetKub: Math.max(1, Number(e.target.value)) }))
+                }
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-xs text-fg-muted">
+              {t('fields.botThreshold')} (tx/min)
+              <Input
+                type="number"
+                min={1}
+                max={120}
+                disabled={!permissions.canManagePolicy}
+                value={maxTxPerMin}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, maxTxPerMin: Math.max(1, Number(e.target.value)) }))
+                }
+              />
+            </label>
           </div>
+
+          {permissions.canManagePolicy && (
+            <div className="flex items-center justify-between border-t border-border pt-3">
+              <span className="inline-flex items-center gap-1.5 font-mono text-2xs text-fg-subtle">
+                <Flame className="size-3.5 text-frame" />
+                Every update writes an immutable audit log entry
+              </span>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={saving}
+                onClick={() => void handleSavePolicy()}
+              >
+                {saving ? <Loader2 className="animate-spin" /> : <Fuel />}
+                {t('savePolicy')}
+              </Button>
+            </div>
+          )}
         </section>
 
-        {/* Top spenders & rate-limiting */}
         <section className="flex flex-col gap-3">
           <h2 className="text-md font-medium">{t('spendersTitle')}</h2>
-          <DataTable columns={columns} data={spenders} getRowId={(r) => r.address} pageSize={10} />
+          <DataTable
+            columns={columns}
+            data={topSpenders}
+            getRowId={(r) => r.address}
+            pageSize={10}
+          />
         </section>
       </div>
     </>

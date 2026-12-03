@@ -10,10 +10,12 @@ import {
   Flag,
   Fuel,
   LayoutDashboard,
+  Loader2,
   Rows3,
   Rows4,
   ScrollText,
   Search,
+  ServerCog,
   ShieldCheck,
   Users,
   Wallet,
@@ -24,36 +26,121 @@ import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { refreshAdminDashboard, useAdminStore } from './audit-store'
+import {
+  refreshAdminDashboard,
+  useAdminStore,
+  type AdminPermissions,
+  type AdminRole,
+} from './audit-store'
 
 const DENSITY_KEY = 'chainroll.admin.density'
-const ADMIN_WALLETS = new Set([
-  '0x7b61e12c720fcd4aa01b572bff203af760c7ddd4',
-  '0x8a90e75d423174f57f6b9cd947b97b4fbd5ed4e5',
-])
 
-export function AdminShell({ children }: { children: ReactNode }) {
+type LiveSearchResult = {
+  kind: 'user' | 'post' | 'roll'
+  id: string
+  title: string
+  subtitle: string
+  href: string
+}
+
+export function AdminShell({
+  children,
+  initialRole = null,
+  initialPermissions,
+  initialSessionAddress = null,
+}: {
+  children: ReactNode
+  initialRole?: AdminRole | null
+  initialPermissions?: AdminPermissions
+  initialSessionAddress?: string | null
+}) {
   const t = useTranslations('admin')
   const pathname = usePathname()
   const router = useRouter()
   const { address, authenticated, authenticating, signIn } = useWallet()
-  const { moderation } = useAdminStore()
+  const { moderation, role: storeRole } = useAdminStore()
   const pendingReports = moderation.filter((m) => m.status === 'pending').length
+
+  const [serverRole, setServerRole] = useState<AdminRole | null>(initialRole)
+  const [serverAddress, setServerAddress] = useState<string | null>(initialSessionAddress)
+  const [checkingRole, setCheckingRole] = useState(false)
 
   const [density, setDensity] = useState<'comfortable' | 'compact'>('comfortable')
   const [connectOpen, setConnectOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState(0)
+  const [liveResults, setLiveResults] = useState<LiveSearchResult[]>([])
+  const [searching, setSearching] = useState(false)
 
-  const isAllowedAdmin = Boolean(address && ADMIN_WALLETS.has(address.toLowerCase()))
-
-  // Refresh live DB dashboard automatically once admin SIWE session is verified
+  // Server-authoritative RBAC resolution via GET /api/admin/me (zero hardcoded client allowlist)
   useEffect(() => {
-    if (isAllowedAdmin && authenticated) {
+    let alive = true
+    const resolve = async () => {
+      setCheckingRole(true)
+      try {
+        const res = await window.fetch('/api/admin/me', { cache: 'no-store' })
+        if (!res.ok || !alive) return
+        const data = (await res.json()) as {
+          ok?: boolean
+          authenticated?: boolean
+          address?: string | null
+          role?: AdminRole | null
+        }
+        if (!alive) return
+        setServerRole(data.authenticated ? (data.role ?? null) : null)
+        setServerAddress(data.authenticated ? (data.address ?? null) : null)
+      } catch {
+        // preserve current SSR role on transient network failure
+      } finally {
+        if (alive) setCheckingRole(false)
+      }
+    }
+    void resolve()
+    return () => {
+      alive = false
+    }
+  }, [address, authenticated])
+
+  const activeRole = serverRole ?? storeRole
+  const hasServerAccess = Boolean(
+    activeRole &&
+    (!address || !serverAddress || address.toLowerCase() === serverAddress.toLowerCase()),
+  )
+  const canRead = Boolean(hasServerAccess || (initialPermissions?.canRead && !address))
+
+  // Refresh live DB dashboard automatically once server RBAC confirms access
+  useEffect(() => {
+    if (canRead) {
       void refreshAdminDashboard()
     }
-  }, [isAllowedAdmin, authenticated])
+  }, [canRead])
+
+  // Debounced live global search inside ⌘K Command Palette (/api/admin/search)
+  useEffect(() => {
+    const q = query.trim()
+    if (!cmdOpen || !canRead || q.length < 2) return
+    let alive = true
+    const timer = window.setTimeout(() => {
+      if (!alive) return
+      setSearching(true)
+      void window
+        .fetch(`/api/admin/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { ok?: boolean; results?: LiveSearchResult[] } | null) => {
+          if (!alive) return
+          setLiveResults(Array.isArray(data?.results) ? data.results : [])
+          setSearching(false)
+        })
+        .catch(() => {
+          if (alive) setSearching(false)
+        })
+    }, 220)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [cmdOpen, canRead, query])
 
   useEffect(() => {
     const saved = window.localStorage.getItem(DENSITY_KEY)
@@ -97,6 +184,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       items: [
         item('/admin/gas', 'gas', Fuel),
         item('/admin/contract', 'contract', ScrollText),
+        item('/admin/ops', 'ops', ServerCog),
         item('/admin/audit', 'audit', FileClock),
       ],
     },
@@ -110,7 +198,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
       { id: 'users', label: t('nav.users'), hint: '04', href: '/admin/users' },
       { id: 'gas', label: t('nav.gas'), hint: '05', href: '/admin/gas' },
       { id: 'contract', label: t('nav.contract'), hint: '06', href: '/admin/contract' },
-      { id: 'audit', label: t('nav.audit'), hint: '07', href: '/admin/audit' },
+      { id: 'ops', label: t('nav.ops'), hint: '07', href: '/admin/ops' },
+      { id: 'audit', label: t('nav.audit'), hint: '08', href: '/admin/audit' },
       { id: 'camera', label: t('cmd.openCamera'), hint: '/camera', href: '/camera' },
       { id: 'darkroom', label: t('cmd.openDarkroom'), hint: '/darkroom', href: '/darkroom' },
     ],
@@ -119,16 +208,27 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   const matchedCommands = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return commands
-    return commands.filter(
-      (c) =>
-        c.label.toLowerCase().includes(q) || c.id.includes(q) || c.hint.toLowerCase().includes(q),
-    )
-  }, [commands, query])
+    const navHits = !q
+      ? commands
+      : commands.filter(
+          (c) =>
+            c.label.toLowerCase().includes(q) ||
+            c.id.includes(q) ||
+            c.hint.toLowerCase().includes(q),
+        )
+    const liveHits = liveResults.map((r) => ({
+      id: `live-${r.kind}-${r.id}`,
+      label: r.title,
+      hint: `${r.kind.toUpperCase()} · ${r.subtitle.slice(0, 28)}`,
+      href: r.href,
+    }))
+    return [...liveHits, ...navHits]
+  }, [commands, liveResults, query])
 
   const go = (href: string) => {
     setCmdOpen(false)
     setQuery('')
+    setLiveResults([])
     router.push(href as Route)
   }
 
@@ -150,6 +250,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         onSearch={() => {
           setQuery('')
           setCursor(0)
+          setLiveResults([])
           setCmdOpen(true)
         }}
         searchLabel={t('search')}
@@ -180,9 +281,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <WalletButton onOpen={() => setConnectOpen(true)} />
           </>
         }
-        sidebarFooter={<span className="font-mono text-2xs text-fg-subtle">v0.5 · M5</span>}
+        sidebarFooter={
+          <div className="flex items-center justify-between gap-2 font-mono text-2xs text-fg-subtle">
+            <span>Enterprise v1.0</span>
+            {activeRole && (
+              <span className="rounded-xs border border-frame/40 bg-frame/10 px-1.5 py-0.5 text-[10px] text-frame">
+                {activeRole}
+              </span>
+            )}
+          </div>
+        }
       >
-        {!isAllowedAdmin || !authenticated ? (
+        {!canRead ? (
           <div className="mx-auto max-w-2xl px-4 py-16 md:px-8">
             <div className="flex flex-col items-start gap-4 border border-danger/40 bg-bg-raised p-6 shadow-[inset_2px_0_0_var(--danger)]">
               <RebateLabel>403 · {t('guard.eyebrow')}</RebateLabel>
@@ -191,7 +301,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
               <dl className="w-full border border-border bg-bg p-3 font-mono text-xs">
                 <div className="flex flex-wrap justify-between gap-2 py-1">
                   <dt className="text-fg-subtle">{t('guard.requiredRole')}</dt>
-                  <dd className="text-frame">OWNER ADMIN ALLOWLIST + SIWE</dd>
+                  <dd className="text-frame">
+                    SERVER RBAC (SUPER_ADMIN / CURATOR / MODERATOR / AUDITOR) + SIWE
+                  </dd>
                 </div>
                 <div className="flex flex-wrap justify-between gap-2 border-t border-border py-1">
                   <dt className="text-fg-subtle">{t('guard.currentWallet')}</dt>
@@ -204,17 +316,19 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     <Wallet />
                     {t('guard.connectBtn')}
                   </Button>
-                ) : isAllowedAdmin ? (
+                ) : (
                   <Button
                     variant="primary"
                     size="sm"
-                    disabled={authenticating}
+                    disabled={authenticating || checkingRole}
                     onClick={() => void signIn()}
                   >
                     <ShieldCheck />
-                    {authenticating ? 'Verifying SIWE…' : 'Verify SIWE to Enter Darkroom'}
+                    {authenticating || checkingRole
+                      ? 'Verifying SIWE & RBAC…'
+                      : 'Verify SIWE to Enter Darkroom'}
                   </Button>
-                ) : null}
+                )}
               </div>
             </div>
           </div>
@@ -237,13 +351,22 @@ export function AdminShell({ children }: { children: ReactNode }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex h-11 items-center gap-2 border-b border-border px-3">
-              <Search className="size-4 text-fg-subtle" aria-hidden />
+              {searching ? (
+                <Loader2 className="size-4 animate-spin text-frame" aria-hidden />
+              ) : (
+                <Search className="size-4 text-fg-subtle" aria-hidden />
+              )}
               <input
                 autoFocus
                 value={query}
                 onChange={(e) => {
-                  setQuery(e.target.value)
+                  const next = e.target.value
+                  setQuery(next)
                   setCursor(0)
+                  if (next.trim().length < 2) {
+                    setLiveResults([])
+                    setSearching(false)
+                  }
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
@@ -273,7 +396,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </button>
             </div>
 
-            <div className="max-h-72 overflow-y-auto p-1.5">
+            <div className="max-h-80 overflow-y-auto p-1.5">
               {matchedCommands.map((cmd, idx) => (
                 <button
                   key={cmd.id}
@@ -281,12 +404,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   onClick={() => go(cmd.href)}
                   onMouseEnter={() => setCursor(idx)}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-xs px-3 py-2 text-left text-sm',
+                    'flex w-full items-center justify-between gap-2 rounded-xs px-3 py-2 text-left text-sm',
                     idx === cursor ? 'bg-bg-sunken text-fg' : 'text-fg-muted hover:text-fg',
                   )}
                 >
-                  <span>{cmd.label}</span>
-                  <span className="font-mono text-2xs text-frame">▸ {cmd.hint}</span>
+                  <span className="truncate">{cmd.label}</span>
+                  <span className="shrink-0 font-mono text-2xs text-frame">▸ {cmd.hint}</span>
                 </button>
               ))}
             </div>

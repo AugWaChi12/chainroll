@@ -1,54 +1,142 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import {
-  initialAuditLog,
-  initialModerationQueue,
-  initialUsers,
-  kpis as seedKpis,
-  recentShots as seedRecentShots,
-  type AdminUserRow,
-  type AuditCategory,
-  type AuditEntry,
-  type ModerationDecision,
-  type ModerationItem,
-  type ShotRow,
+import type {
+  AdminUserRow,
+  AuditCategory,
+  AuditEntry,
+  ModerationDecision,
+  ModerationItem,
+  ShotRow,
 } from './mock-data'
+
+export type AdminRole = 'SUPER_ADMIN' | 'CURATOR' | 'MODERATOR' | 'AUDITOR'
+
+export type AdminPermissions = {
+  canRead: boolean
+  canModerate: boolean
+  canCurate: boolean
+  canManagePolicy: boolean
+  canManageContracts: boolean
+  canPurgeR2: boolean
+  canRunOps: boolean
+}
 
 export type LiveAdminKpis = {
   shotsToday: number
   shotsTotal: number
   txFailed: number
   activeUsers: number
+  uaw24h: number
+  uaw7d: number
   openReports: number
   hiddenPosts: number
+  printsTotal: number
+  printsVolumeKub: number
+  activeEscrowKub: number
+  estimatedBurntKub: number
+}
+
+export type LiveGasPolicy = {
+  freeRollsPerDay: number
+  gaslessTxPerUser: number
+  dailyBudgetKub: number
+  maxTxPerMin: number
+}
+
+export type LiveSpenderRow = {
+  address: string
+  handle: string | null
+  wallet: 'bitkub-next' | 'injected'
+  txToday: number
+  txTotal: number
+  kubSpent: number
+  kubBurnt: number
+  status: 'normal' | 'flagged' | 'limited'
+}
+
+export type LiveOpsStats = {
+  r2Configured: boolean
+  geminiConfigured: boolean
+  counts: {
+    users: number
+    rolls: number
+    shots: number
+    posts: number
+    prints: number
+    stagedUploads: number
+    untaggedPosts: number
+  }
 }
 
 type AdminState = {
   dbConnected: boolean
   loading: boolean
+  role: AdminRole | null
+  permissions: AdminPermissions
   kpis: LiveAdminKpis
+  gasPolicy: LiveGasPolicy
+  topSpenders: LiveSpenderRow[]
+  ops: LiveOpsStats
   recentShots: ShotRow[]
   audit: AuditEntry[]
   moderation: ModerationItem[]
   users: AdminUserRow[]
 }
 
+const EMPTY_PERMS: AdminPermissions = {
+  canRead: false,
+  canModerate: false,
+  canCurate: false,
+  canManagePolicy: false,
+  canManageContracts: false,
+  canPurgeR2: false,
+  canRunOps: false,
+}
+
 let state: AdminState = {
   dbConnected: false,
   loading: false,
+  role: null,
+  permissions: EMPTY_PERMS,
   kpis: {
-    shotsToday: seedKpis.shots.value,
-    shotsTotal: seedKpis.shots.value,
-    txFailed: seedKpis.txFailed.value,
-    activeUsers: seedKpis.activeUsers.value,
-    openReports: initialModerationQueue.filter((m) => m.status === 'pending').length,
+    shotsToday: 0,
+    shotsTotal: 0,
+    txFailed: 0,
+    activeUsers: 0,
+    uaw24h: 0,
+    uaw7d: 0,
+    openReports: 0,
     hiddenPosts: 0,
+    printsTotal: 0,
+    printsVolumeKub: 0,
+    activeEscrowKub: 0,
+    estimatedBurntKub: 0,
   },
-  recentShots: seedRecentShots,
-  audit: initialAuditLog,
-  moderation: initialModerationQueue,
-  users: initialUsers,
+  gasPolicy: {
+    freeRollsPerDay: 2,
+    gaslessTxPerUser: 48,
+    dailyBudgetKub: 100,
+    maxTxPerMin: 5,
+  },
+  topSpenders: [],
+  ops: {
+    r2Configured: false,
+    geminiConfigured: false,
+    counts: {
+      users: 0,
+      rolls: 0,
+      shots: 0,
+      posts: 0,
+      prints: 0,
+      stagedUploads: 0,
+      untaggedPosts: 0,
+    },
+  },
+  recentShots: [],
+  audit: [],
+  moderation: [],
+  users: [],
 }
 
 const listeners = new Set<() => void>()
@@ -56,7 +144,21 @@ let hydrated = false
 
 type AdminApiResponse = {
   ok?: boolean
+  role?: AdminRole | null
+  permissions?: AdminPermissions
   kpis?: LiveAdminKpis
+  gasPolicy?: LiveGasPolicy
+  topSpenders?: {
+    address: string
+    handle: string | null
+    wallet: 'bitkub-next' | 'metamask'
+    txToday: number
+    txTotal: number
+    kubSpent: number
+    kubBurnt: number
+    status: 'normal' | 'flagged' | 'limited'
+  }[]
+  ops?: LiveOpsStats
   recentShots?: {
     id: string
     frame: string
@@ -124,7 +226,17 @@ export function refreshAdminDashboard(): Promise<void> {
       nextState = {
         ...nextState,
         dbConnected: true,
+        role: adminData.role ?? nextState.role,
+        permissions: adminData.permissions ?? nextState.permissions,
         kpis: adminData.kpis ?? nextState.kpis,
+        gasPolicy: adminData.gasPolicy ?? nextState.gasPolicy,
+        topSpenders: Array.isArray(adminData.topSpenders)
+          ? adminData.topSpenders.map((s) => ({
+              ...s,
+              wallet: s.wallet === 'bitkub-next' ? 'bitkub-next' : 'injected',
+            }))
+          : nextState.topSpenders,
+        ops: adminData.ops ?? nextState.ops,
         recentShots: Array.isArray(adminData.recentShots)
           ? adminData.recentShots.map((r) => ({
               ...r,
@@ -180,15 +292,26 @@ function syncAuditToDb(payload: unknown) {
     .catch(() => {})
 }
 
-function syncAdminActionToDb(payload: unknown) {
-  if (typeof window === 'undefined' || typeof window.fetch !== 'function') return
-  void window
-    .fetch('/api/admin', {
+async function syncAdminActionToDb(
+  payload: unknown,
+): Promise<{ ok: boolean; r2Deleted?: boolean }> {
+  if (typeof window === 'undefined' || typeof window.fetch !== 'function') {
+    return { ok: false }
+  }
+  try {
+    const res = await window.fetch('/api/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
-    .catch(() => {})
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean
+      r2Deleted?: boolean
+    } | null
+    return { ok: Boolean(res.ok && data?.ok), r2Deleted: data?.r2Deleted }
+  } catch {
+    return { ok: false }
+  }
 }
 
 function emit() {
@@ -209,6 +332,10 @@ export function useAdminStore() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
+/**
+ * Append-only immutable audit logger. Entries can never be deleted — reversals record
+ * a compensating event instead (Enterprise compliance).
+ */
 export function recordAudit(entry: {
   actor: string
   category: AuditCategory
@@ -234,12 +361,6 @@ export function recordAudit(entry: {
   return id
 }
 
-export function removeAudit(id: string) {
-  state = { ...state, audit: state.audit.filter((a) => a.id !== id) }
-  emit()
-  syncAuditToDb({ type: 'audit.remove', id })
-}
-
 export function setModerationDecision(id: string, status: ModerationDecision, note?: string) {
   const target = state.moderation.find((m) => m.id === id)
   const nextModeration = state.moderation.map((m) => (m.id === id ? { ...m, status } : m))
@@ -261,7 +382,7 @@ export function setModerationDecision(id: string, status: ModerationDecision, no
   emit()
 
   if (target) {
-    syncAdminActionToDb({
+    void syncAdminActionToDb({
       type: 'moderation.decide',
       reportId: target.id,
       postId: target.postId,
@@ -270,6 +391,36 @@ export function setModerationDecision(id: string, status: ModerationDecision, no
       note,
     })
   }
+}
+
+export async function purgePostFromR2(
+  item: ModerationItem,
+  note?: string,
+): Promise<{ ok: boolean; r2Deleted?: boolean }> {
+  const res = await syncAdminActionToDb({
+    type: 'post.purgeR2',
+    reportId: item.id,
+    postId: item.postId,
+    photoHash: item.photoHash,
+    note,
+  })
+  if (res.ok) {
+    const nextModeration = state.moderation.map((m) =>
+      m.id === item.id ? { ...m, status: 'hidden' as const, imageUrl: null } : m,
+    )
+    state = {
+      ...state,
+      moderation: nextModeration,
+      kpis: {
+        ...state.kpis,
+        openReports: nextModeration.filter((m) => m.status === 'pending').length,
+        hiddenPosts: state.kpis.hiddenPosts + 1,
+      },
+    }
+    emit()
+    void refreshAdminDashboard()
+  }
+  return res
 }
 
 export function bulkHidePosts(postIds: string[], actor: string) {
@@ -282,7 +433,7 @@ export function bulkHidePosts(postIds: string[], actor: string) {
   }
   emit()
 
-  syncAdminActionToDb({
+  void syncAdminActionToDb({
     type: 'post.bulkHide',
     postIds,
   })
@@ -304,7 +455,7 @@ export function setAdminUserBan(address: string, banned: boolean, note?: string)
     ),
   }
   emit()
-  syncAdminActionToDb({
+  void syncAdminActionToDb({
     type: 'user.setBan',
     address: norm,
     banned,
@@ -319,10 +470,43 @@ export function resetAdminUserStreak(address: string) {
     users: state.users.map((u) => (u.address.toLowerCase() === norm ? { ...u, streak: 0 } : u)),
   }
   emit()
-  syncAdminActionToDb({
+  void syncAdminActionToDb({
     type: 'user.resetStreak',
     address: norm,
   })
+}
+
+export async function saveGasPolicy(policy: LiveGasPolicy): Promise<boolean> {
+  const res = await syncAdminActionToDb({
+    type: 'policy.updateGas',
+    policy,
+  })
+  if (res.ok) {
+    state = { ...state, gasPolicy: policy }
+    emit()
+    void refreshAdminDashboard()
+  }
+  return res.ok
+}
+
+export async function toggleSpenderRateLimit(address: string, limited: boolean): Promise<boolean> {
+  const norm = address.toLowerCase()
+  const res = await syncAdminActionToDb({
+    type: 'policy.toggleRateLimit',
+    address: norm,
+    limited,
+  })
+  if (res.ok) {
+    state = {
+      ...state,
+      topSpenders: state.topSpenders.map((s) =>
+        s.address.toLowerCase() === norm ? { ...s, status: limited ? 'limited' : 'normal' } : s,
+      ),
+    }
+    emit()
+    void refreshAdminDashboard()
+  }
+  return res.ok
 }
 
 export function downloadCsv(

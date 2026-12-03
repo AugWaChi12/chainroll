@@ -17,12 +17,16 @@ import { useMemo, useState } from 'react'
 import { downloadCsv, useAdminStore } from './audit-store'
 import type { AuditCategory, AuditEntry } from './mock-data'
 
-const CATEGORY_TONE: Record<AuditCategory, 'danger' | 'frame' | 'info' | 'warning' | 'success'> = {
+const CATEGORY_TONE: Record<
+  AuditCategory,
+  'danger' | 'frame' | 'info' | 'warning' | 'success' | 'neutral'
+> = {
   moderation: 'danger',
   films: 'frame',
   users: 'info',
   gas: 'warning',
   contract: 'success',
+  ops: 'neutral',
 }
 
 const CATEGORIES: readonly ('all' | AuditCategory)[] = [
@@ -32,6 +36,7 @@ const CATEGORIES: readonly ('all' | AuditCategory)[] = [
   'users',
   'gas',
   'contract',
+  'ops',
 ]
 
 export function AdminAudit() {

@@ -17,7 +17,7 @@ export type ShotRow = {
   minutesAgo: number
 }
 
-export type ModerationReason = 'nsfw' | 'spam' | 'copyright' | 'harassment'
+export type ModerationReason = 'nsfw' | 'spam' | 'copyright' | 'harassment' | 'pdpa'
 export type ModerationDecision = 'pending' | 'approved' | 'hidden' | 'banned'
 
 export type ModerationItem = {
@@ -65,7 +65,7 @@ export type SpenderRow = {
   status: 'normal' | 'flagged' | 'limited'
 }
 
-export type AuditCategory = 'moderation' | 'films' | 'users' | 'gas' | 'contract'
+export type AuditCategory = 'moderation' | 'films' | 'users' | 'gas' | 'contract' | 'ops'
 
 export type AuditEntry = {
   id: string

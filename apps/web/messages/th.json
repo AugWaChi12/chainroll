@@ -262,12 +262,13 @@
       "users": "ผู้ใช้",
       "gas": "Gas และโควตา",
       "contract": "Contract",
+      "ops": "ระบบ & R2",
       "audit": "Audit log"
     },
     "overview": {
       "eyebrow": "01 · ภาพรวม",
       "title": "วันนี้ในห้องมืด",
-      "description": "ข้อมูลตัวอย่าง — จะต่อกับ indexer จริงใน M3",
+      "description": "ข้อมูลสดจาก KUB Chain, PostgreSQL, Cloudflare R2 และ Gemini AI",
       "export": "Export",
       "refresh": "รีเฟรช",
       "kpi": {
@@ -360,7 +361,8 @@
         "nsfw": "เนื้อหาไม่เหมาะสม",
         "spam": "สแปม / บอท",
         "copyright": "ละเมิดลิขสิทธิ์",
-        "harassment": "คุกคาม"
+        "harassment": "คุกคาม",
+        "pdpa": "PDPA / ใบหน้าส่วนตัว"
       },
       "status": {
         "pending": "รอตรวจ",
@@ -618,7 +620,8 @@
         "films": "ม้วนฟิล์ม",
         "users": "ผู้ใช้",
         "gas": "Gas & โควตา",
-        "contract": "Contract"
+        "contract": "Contract",
+        "ops": "ระบบ & R2"
       },
       "cols": {
         "category": "หมวด",
@@ -1057,7 +1060,8 @@
         "nsfw": "เนื้อหาไม่เหมาะสม",
         "spam": "สแปม / โฆษณา",
         "copyright": "ละเมิดลิขสิทธิ์",
-        "harassment": "คุกคามผู้อื่น"
+        "harassment": "คุกคามผู้อื่น",
+        "pdpa": "ติดใบหน้า/ข้อมูลส่วนบุคคลของฉัน (PDPA)"
       },
       "noteLabel": "รายละเอียดเพิ่มเติม (ไม่บังคับ)",
       "notePlaceholder": "อธิบายสั้น ๆ…",

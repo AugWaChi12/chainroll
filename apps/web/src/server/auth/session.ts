@@ -147,20 +147,76 @@ export async function verifySiweSignature(input: {
   }
 }
 
-// ── Server-side Strict Admin Allowlist (Owner Wallets Only) ──
+// ── Enterprise 4-Tier Server-side RBAC ──
+export type AdminRole = 'SUPER_ADMIN' | 'CURATOR' | 'MODERATOR' | 'AUDITOR'
+
+export type AdminPermissions = {
+  canRead: boolean
+  canModerate: boolean
+  canCurate: boolean
+  canManagePolicy: boolean
+  canManageContracts: boolean
+  canPurgeR2: boolean
+  canRunOps: boolean
+}
+
 const DEFAULT_ADMIN_WALLETS = [
   '0x7b61e12c720fcd4aa01b572bff203af760c7ddd4',
   '0x8a90e75d423174f57f6b9cd947b97b4fbd5ed4e5',
 ]
 
-function getAdminAllowlist(): Set<string> {
-  const fromEnv = (process.env.ADMIN_WALLETS ?? '')
+function parseWalletEnv(raw: string | undefined, fallback: string[] = []): Set<string> {
+  const fromEnv = (raw ?? '')
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter((s) => /^0x[0-9a-f]{40}$/.test(s))
-  return new Set(fromEnv.length > 0 ? fromEnv : DEFAULT_ADMIN_WALLETS)
+  return new Set(fromEnv.length > 0 ? fromEnv : fallback)
+}
+
+export async function resolveAdminRole(
+  address: string | null | undefined,
+): Promise<AdminRole | null> {
+  if (!address || !/^0x[a-fA-F0-9]{40}$/.test(address)) return null
+  const norm = address.toLowerCase()
+  if (parseWalletEnv(process.env.ADMIN_WALLETS, DEFAULT_ADMIN_WALLETS).has(norm)) {
+    return 'SUPER_ADMIN'
+  }
+  if (parseWalletEnv(process.env.CURATOR_WALLETS).has(norm)) {
+    return 'CURATOR'
+  }
+  if (parseWalletEnv(process.env.MODERATOR_WALLETS).has(norm)) {
+    return 'MODERATOR'
+  }
+  if (parseWalletEnv(process.env.AUDITOR_WALLETS).has(norm)) {
+    return 'AUDITOR'
+  }
+  return null
+}
+
+export function permissionsForRole(role: AdminRole | null): AdminPermissions {
+  if (!role) {
+    return {
+      canRead: false,
+      canModerate: false,
+      canCurate: false,
+      canManagePolicy: false,
+      canManageContracts: false,
+      canPurgeR2: false,
+      canRunOps: false,
+    }
+  }
+  return {
+    canRead: true,
+    canModerate: role === 'SUPER_ADMIN' || role === 'MODERATOR',
+    canCurate: role === 'SUPER_ADMIN' || role === 'CURATOR',
+    canManagePolicy: role === 'SUPER_ADMIN',
+    canManageContracts: role === 'SUPER_ADMIN',
+    canPurgeR2: role === 'SUPER_ADMIN',
+    canRunOps: role === 'SUPER_ADMIN' || role === 'CURATOR',
+  }
 }
 
 export async function isOnChainAdminOrCurator(address: string): Promise<boolean> {
-  return getAdminAllowlist().has(address.toLowerCase())
+  const role = await resolveAdminRole(address)
+  return role === 'SUPER_ADMIN' || role === 'CURATOR' || role === 'MODERATOR'
 }

@@ -326,12 +326,13 @@
       "users": "Users",
       "gas": "Gas & quotas",
       "contract": "Contract",
+      "ops": "Infra & Ops",
       "audit": "Audit log"
     },
     "overview": {
       "eyebrow": "01 · Overview",
       "title": "Today in the darkroom",
-      "description": "Sample data — wired to the real indexer in M3",
+      "description": "Live KUB Chain, PostgreSQL, Cloudflare R2, and Gemini AI telemetry",
       "export": "Export",
       "refresh": "Refresh",
       "kpi": {
@@ -424,7 +425,8 @@
         "nsfw": "NSFW",
         "spam": "Spam / bot",
         "copyright": "Copyright",
-        "harassment": "Harassment"
+        "harassment": "Harassment",
+        "pdpa": "PDPA / Privacy"
       },
       "status": {
         "pending": "Pending",
@@ -682,7 +684,8 @@
         "films": "Film stocks",
         "users": "Users",
         "gas": "Gas & quotas",
-        "contract": "Contract"
+        "contract": "Contract",
+        "ops": "Infra & Ops"
       },
       "cols": {
         "category": "Category",
@@ -1121,7 +1124,8 @@
         "nsfw": "NSFW content",
         "spam": "Spam / promotion",
         "copyright": "Copyright infringement",
-        "harassment": "Harassment"
+        "harassment": "Harassment",
+        "pdpa": "Contains my face / personal data (PDPA)"
       },
       "noteLabel": "Additional note (optional)",
       "notePlaceholder": "Short explanation…",

@@ -5,6 +5,7 @@ import {
   AdminFilms,
   AdminGas,
   AdminModeration,
+  AdminOps,
   AdminUsers,
   type AdminSection,
 } from '@/features/admin'
@@ -29,6 +30,8 @@ export default async function AdminSectionPage({ params }: PageProps<'/admin/[se
       return <AdminGas />
     case 'contract':
       return <AdminContract />
+    case 'ops':
+      return <AdminOps />
     case 'audit':
       return <AdminAudit />
   }

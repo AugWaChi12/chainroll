@@ -1,4 +1,5 @@
 import { defaultSceneTags, expandVisualQuery, tagPhotoWithGemini } from '@/server/ai/visual-tagger'
+import { getR2Config, publicFeedKey, signR2PresignedUrl } from '@/server/storage/r2'
 import { chainRollAbi, chainRollAddress } from '@chainroll/contracts'
 import postgres, { type Sql } from 'postgres'
 import { createPublicClient, http, type Address } from 'viem'
@@ -89,7 +90,7 @@ export type DbPrintDto = {
 export type DbAuditDto = {
   id: string
   actor: string
-  category: 'moderation' | 'films' | 'users' | 'gas' | 'contract'
+  category: 'moderation' | 'films' | 'users' | 'gas' | 'contract' | 'ops'
   action: string
   target: string
   detail: string
@@ -1372,15 +1373,95 @@ export async function fetchPostByIdFromDb(id: string): Promise<PostOgSummary | n
   }
 }
 
+let enterpriseAdminPromise: Promise<void> | null = null
+
+async function ensureEnterpriseAdminTables(sql: Sql): Promise<void> {
+  if (!enterpriseAdminPromise) {
+    enterpriseAdminPromise = (async () => {
+      await sql`
+        CREATE TABLE IF NOT EXISTS public.system_policies (
+          key TEXT PRIMARY KEY,
+          value_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+          updated_by TEXT,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `
+      await sql`
+        ALTER TABLE public.reports
+        DROP CONSTRAINT IF EXISTS reports_reason_check
+      `
+      await sql`
+        ALTER TABLE public.reports
+        ADD CONSTRAINT reports_reason_check
+        CHECK (reason IN ('nsfw', 'spam', 'copyright', 'harassment', 'pdpa'))
+      `
+      await sql`
+        ALTER TABLE public.admin_log
+        DROP CONSTRAINT IF EXISTS admin_log_category_check
+      `
+      await sql`
+        ALTER TABLE public.admin_log
+        ADD CONSTRAINT admin_log_category_check
+        CHECK (category IN ('moderation', 'films', 'users', 'gas', 'contract', 'ops'))
+      `
+    })().catch((err) => {
+      enterpriseAdminPromise = null
+      throw err
+    })
+  }
+  await enterpriseAdminPromise
+}
+
+export type AdminGasPolicyDto = {
+  freeRollsPerDay: number
+  gaslessTxPerUser: number
+  dailyBudgetKub: number
+  maxTxPerMin: number
+}
+
+export type AdminSpenderDto = {
+  address: string
+  handle: string | null
+  wallet: 'bitkub-next' | 'metamask'
+  txToday: number
+  txTotal: number
+  kubSpent: number
+  kubBurnt: number
+  status: 'normal' | 'flagged' | 'limited'
+}
+
+export type AdminOpsDto = {
+  r2Configured: boolean
+  geminiConfigured: boolean
+  counts: {
+    users: number
+    rolls: number
+    shots: number
+    posts: number
+    prints: number
+    stagedUploads: number
+    untaggedPosts: number
+  }
+}
+
 export type DbAdminDashboardDto = {
   kpis: {
     shotsToday: number
     shotsTotal: number
     txFailed: number
     activeUsers: number
+    uaw24h: number
+    uaw7d: number
     openReports: number
     hiddenPosts: number
+    printsTotal: number
+    printsVolumeKub: number
+    activeEscrowKub: number
+    estimatedBurntKub: number
   }
+  gasPolicy: AdminGasPolicyDto
+  topSpenders: AdminSpenderDto[]
+  ops: AdminOpsDto
   recentShots: {
     id: string
     postId?: string
@@ -1405,7 +1486,7 @@ export type DbAdminDashboardDto = {
     handle: string | null
     caption: string
     photoHash: string
-    reason: 'nsfw' | 'spam' | 'copyright' | 'harassment'
+    reason: 'nsfw' | 'spam' | 'copyright' | 'harassment' | 'pdpa'
     confidence: number | null
     reporter: string
     reportCount: number
@@ -1426,6 +1507,17 @@ export type DbAdminDashboardDto = {
   }[]
 }
 
+const DEFAULT_GAS_POLICY: AdminGasPolicyDto = {
+  freeRollsPerDay: 2,
+  gaslessTxPerUser: 48,
+  dailyBudgetKub: 100,
+  maxTxPerMin: 5,
+}
+
+// KUB Chain Zurich EIP-1559 average per shot tx (~54,947 gas @ 30 Gbit, 15% base fee burnt)
+const AVG_KUB_PER_SHOT_TX = 0.00164841
+const AVG_BURNT_KUB_PER_SHOT_TX = 0.0002472615
+
 const FILM_NAME_FALLBACK: Record<number, string> = {
   1: 'KUB 400',
   2: 'BW 400',
@@ -1438,19 +1530,32 @@ function formatFrameCode(frame: number): string {
 
 export async function fetchAdminDashboardFromDb(): Promise<DbAdminDashboardDto> {
   const sql = getSql()
+  await Promise.all([
+    ensureEnterpriseAdminTables(sql),
+    ensureVisualSearchColumns(sql),
+    ensureStagedUploadsTable(sql),
+  ])
   const nowMs = Date.now()
 
-  const [kpiRows, postShotRows, reportRows, userRows] = await Promise.all([
+  const [kpiRows, postShotRows, reportRows, userRows, policyRows, spenderRows] = await Promise.all([
     sql`
       SELECT
         (SELECT COUNT(*)::int FROM public.shots WHERE created_at > now() - interval '24 hours') AS shots_24h,
         (SELECT COUNT(*)::int FROM public.posts WHERE created_at > now() - interval '24 hours') AS posts_24h,
         (SELECT COUNT(*)::int FROM public.shots) AS shots_total,
         (SELECT COUNT(*)::int FROM public.posts) AS posts_total,
+        (SELECT COUNT(*)::int FROM public.rolls) AS rolls_total,
         (SELECT COUNT(*)::int FROM public.shots WHERE status = 'failed') AS tx_failed,
         (SELECT COUNT(*)::int FROM public.users) AS active_users,
+        (SELECT COUNT(DISTINCT owner)::int FROM public.rolls WHERE created_at > now() - interval '24 hours') AS uaw_24h,
+        (SELECT COUNT(DISTINCT owner)::int FROM public.rolls WHERE created_at > now() - interval '7 days') AS uaw_7d,
         (SELECT COUNT(*)::int FROM public.reports WHERE status = 'pending') AS open_reports,
-        (SELECT COUNT(*)::int FROM public.posts WHERE hidden_at IS NOT NULL) AS hidden_posts
+        (SELECT COUNT(*)::int FROM public.posts WHERE hidden_at IS NOT NULL) AS hidden_posts,
+        (SELECT COUNT(*)::int FROM public.prints) AS prints_total,
+        (SELECT COALESCE(SUM(COALESCE(last_sale_kub, ask_price_kub, 0)), 0)::float8 FROM public.prints) AS prints_volume_kub,
+        (SELECT COALESCE(SUM(amount_kub), 0)::float8 FROM public.print_offers WHERE status = 'active') AS active_escrow_kub,
+        (SELECT COUNT(*)::int FROM public.staged_uploads) AS staged_uploads,
+        (SELECT COUNT(*)::int FROM public.posts WHERE ai_tagged_at IS NULL) AS untagged_posts
     `,
     sql`
       SELECT p.id, p.frame, p.shooter, u.handle, u.wallet_kind, p.film_id, f.name AS film_name,
@@ -1472,6 +1577,7 @@ export async function fetchAdminDashboardFromDb(): Promise<DbAdminDashboardDto> 
       LEFT JOIN public.films f ON f.id = p.film_id
       ORDER BY
         CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END ASC,
+        CASE WHEN r.reason = 'pdpa' THEN 0 WHEN r.reason = 'nsfw' THEN 1 ELSE 2 END ASC,
         r.created_at DESC
       LIMIT 100
     `,
@@ -1501,11 +1607,67 @@ export async function fetchAdminDashboardFromDb(): Promise<DbAdminDashboardDto> 
       ORDER BY COALESCE(ps.post_count, 0) DESC, u.updated_at DESC
       LIMIT 100
     `,
+    sql`
+      SELECT key, value_json
+      FROM public.system_policies
+      WHERE key IN ('gas_policy', 'rate_limited_wallets')
+    `,
+    sql`
+      SELECT u.address, u.handle, u.wallet_kind,
+             COUNT(s.photo_hash) FILTER (WHERE s.created_at > now() - interval '24 hours')::int AS tx_today,
+             GREATEST(COUNT(s.photo_hash)::int, COALESCE(SUM(DISTINCT r.frames_used), 0)::int) AS tx_total
+      FROM public.users u
+      LEFT JOIN public.rolls r ON r.owner = u.address
+      LEFT JOIN public.shots s ON s.roll_id = r.id
+      GROUP BY u.address, u.handle, u.wallet_kind
+      HAVING COUNT(s.photo_hash) > 0 OR COALESCE(SUM(r.frames_used), 0) > 0
+      ORDER BY tx_today DESC, tx_total DESC
+      LIMIT 30
+    `,
   ])
 
   const k = kpiRows[0]
   const shotsToday = Math.max(Number(k?.shots_24h ?? 0), Number(k?.posts_24h ?? 0))
   const shotsTotal = Math.max(Number(k?.shots_total ?? 0), Number(k?.posts_total ?? 0))
+
+  let gasPolicy: AdminGasPolicyDto = { ...DEFAULT_GAS_POLICY }
+  const limitedWallets = new Set<string>()
+  for (const pr of policyRows) {
+    if (pr.key === 'gas_policy' && pr.value_json && typeof pr.value_json === 'object') {
+      const v = pr.value_json as Partial<AdminGasPolicyDto>
+      gasPolicy = {
+        freeRollsPerDay: Number(v.freeRollsPerDay ?? DEFAULT_GAS_POLICY.freeRollsPerDay),
+        gaslessTxPerUser: Number(v.gaslessTxPerUser ?? DEFAULT_GAS_POLICY.gaslessTxPerUser),
+        dailyBudgetKub: Number(v.dailyBudgetKub ?? DEFAULT_GAS_POLICY.dailyBudgetKub),
+        maxTxPerMin: Number(v.maxTxPerMin ?? DEFAULT_GAS_POLICY.maxTxPerMin),
+      }
+    } else if (pr.key === 'rate_limited_wallets' && Array.isArray(pr.value_json)) {
+      for (const addr of pr.value_json) {
+        if (typeof addr === 'string') limitedWallets.add(addr.toLowerCase())
+      }
+    }
+  }
+
+  const topSpenders: AdminSpenderDto[] = spenderRows.map((row) => {
+    const addr = String(row.address).toLowerCase()
+    const txToday = Number(row.tx_today ?? 0)
+    const txTotal = Number(row.tx_total ?? 0)
+    const status: AdminSpenderDto['status'] = limitedWallets.has(addr)
+      ? 'limited'
+      : txToday >= gasPolicy.gaslessTxPerUser
+        ? 'flagged'
+        : 'normal'
+    return {
+      address: addr,
+      handle: row.handle ? String(row.handle) : null,
+      wallet: String(row.wallet_kind) === 'bitkub-next' ? 'bitkub-next' : 'metamask',
+      txToday,
+      txTotal,
+      kubSpent: Number((txTotal * AVG_KUB_PER_SHOT_TX).toFixed(6)),
+      kubBurnt: Number((txTotal * AVG_BURNT_KUB_PER_SHOT_TX).toFixed(6)),
+      status,
+    }
+  })
 
   const recentShots: DbAdminDashboardDto['recentShots'] = postShotRows.map((row) => {
     const createdMs = new Date(String(row.created_at)).getTime()
@@ -1580,8 +1742,29 @@ export async function fetchAdminDashboardFromDb(): Promise<DbAdminDashboardDto> 
       shotsTotal,
       txFailed: Number(k?.tx_failed ?? 0),
       activeUsers: Number(k?.active_users ?? 0),
+      uaw24h: Number(k?.uaw_24h ?? 0),
+      uaw7d: Number(k?.uaw_7d ?? 0),
       openReports: Number(k?.open_reports ?? 0),
       hiddenPosts: Number(k?.hidden_posts ?? 0),
+      printsTotal: Number(k?.prints_total ?? 0),
+      printsVolumeKub: Number(Number(k?.prints_volume_kub ?? 0).toFixed(4)),
+      activeEscrowKub: Number(Number(k?.active_escrow_kub ?? 0).toFixed(4)),
+      estimatedBurntKub: Number((shotsTotal * AVG_BURNT_KUB_PER_SHOT_TX).toFixed(6)),
+    },
+    gasPolicy,
+    topSpenders,
+    ops: {
+      r2Configured: Boolean(getR2Config()),
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      counts: {
+        users: Number(k?.active_users ?? 0),
+        rolls: Number(k?.rolls_total ?? 0),
+        shots: Number(k?.shots_total ?? 0),
+        posts: Number(k?.posts_total ?? 0),
+        prints: Number(k?.prints_total ?? 0),
+        stagedUploads: Number(k?.staged_uploads ?? 0),
+        untaggedPosts: Number(k?.untagged_posts ?? 0),
+      },
     },
     recentShots,
     moderation,
@@ -1599,6 +1782,13 @@ export type AdminActionPayload =
       note?: string
     }
   | {
+      type: 'post.purgeR2'
+      reportId?: string
+      postId: string
+      photoHash: string
+      note?: string
+    }
+  | {
       type: 'post.bulkHide'
       postIds: string[]
       note?: string
@@ -1613,12 +1803,22 @@ export type AdminActionPayload =
       type: 'user.resetStreak'
       address: string
     }
+  | {
+      type: 'policy.updateGas'
+      policy: AdminGasPolicyDto
+    }
+  | {
+      type: 'policy.toggleRateLimit'
+      address: string
+      limited: boolean
+    }
 
 export async function applyAdminActionInDb(
   payload: AdminActionPayload,
   actorAddress: string,
-): Promise<void> {
+): Promise<{ r2Deleted?: boolean }> {
   const sql = getSql()
+  await ensureEnterpriseAdminTables(sql)
   const actor = actorAddress.toLowerCase()
 
   switch (payload.type) {
@@ -1666,17 +1866,69 @@ export async function applyAdminActionInDb(
           WHERE address = ${payload.shooter.toLowerCase()}
         `
       }
-      return
+      return {}
+    }
+
+    case 'post.purgeR2': {
+      let r2Deleted = false
+      const r2 = getR2Config()
+      if (r2 && /^0x[a-fA-F0-9]{64}$/.test(payload.photoHash)) {
+        try {
+          const delUrl = signR2PresignedUrl({
+            config: r2,
+            method: 'DELETE',
+            bucket: r2.publicBucket,
+            key: publicFeedKey(payload.photoHash),
+            expiresInSec: 60,
+          })
+          const res = await fetch(delUrl, { method: 'DELETE' })
+          if (res.ok || res.status === 204 || res.status === 404) {
+            r2Deleted = true
+          }
+        } catch {
+          // keep going so DB takedown still completes
+        }
+      }
+
+      await sql`
+        UPDATE public.posts
+        SET hidden_at = now(),
+            visibility = 'hidden',
+            r2_public_url = NULL
+        WHERE id = ${payload.postId}
+      `
+      if (payload.reportId && /^[0-9a-f-]{36}$/i.test(payload.reportId)) {
+        await sql`
+          UPDATE public.reports
+          SET status = 'hidden', resolved_by = ${actor}, resolved_at = now()
+          WHERE id = ${payload.reportId}::uuid
+        `
+      } else {
+        await sql`
+          UPDATE public.reports
+          SET status = 'hidden', resolved_by = ${actor}, resolved_at = now()
+          WHERE post_id = ${payload.postId}
+        `
+      }
+
+      const auditId = `aud-purge-${Date.now()}`
+      const detail = `PDPA/Compliance Hard Purge (${r2Deleted ? 'R2 object deleted' : 'DB hidden'}) — ${payload.note?.trim() || 'Public image purged'}`
+      await sql`
+        INSERT INTO public.admin_log (id, actor, category, action, target, detail)
+        VALUES (${auditId}, ${actor}, 'moderation', 'post.purge_r2', ${payload.postId}, ${detail})
+        ON CONFLICT (id) DO NOTHING
+      `
+      return { r2Deleted }
     }
 
     case 'post.bulkHide': {
-      if (payload.postIds.length === 0) return
+      if (payload.postIds.length === 0) return {}
       await sql`
         UPDATE public.posts
         SET hidden_at = now(), visibility = 'hidden'
         WHERE id = ANY(${payload.postIds})
       `
-      return
+      return {}
     }
 
     case 'user.setBan': {
@@ -1687,7 +1939,7 @@ export async function applyAdminActionInDb(
             updated_at = now()
         WHERE address = ${addr}
       `
-      return
+      return {}
     }
 
     case 'user.resetStreak': {
@@ -1697,9 +1949,150 @@ export async function applyAdminActionInDb(
         SET streak = 0, updated_at = now()
         WHERE address = ${addr}
       `
-      return
+      return {}
+    }
+
+    case 'policy.updateGas': {
+      await sql`
+        INSERT INTO public.system_policies (key, value_json, updated_by, updated_at)
+        VALUES ('gas_policy', ${sql.json(payload.policy)}, ${actor}, now())
+        ON CONFLICT (key) DO UPDATE
+        SET value_json = EXCLUDED.value_json,
+            updated_by = EXCLUDED.updated_by,
+            updated_at = now()
+      `
+      const auditId = `aud-pol-${Date.now()}`
+      const p = payload.policy
+      await sql`
+        INSERT INTO public.admin_log (id, actor, category, action, target, detail)
+        VALUES (
+          ${auditId},
+          ${actor},
+          'gas',
+          'policy.update',
+          'Global Quota Policy',
+          ${`freeRolls=${p.freeRollsPerDay}/day · gaslessTx=${p.gaslessTxPerUser}/day · budget=${p.dailyBudgetKub} KUB/day · maxRate=${p.maxTxPerMin} tx/min`}
+        )
+        ON CONFLICT (id) DO NOTHING
+      `
+      return {}
+    }
+
+    case 'policy.toggleRateLimit': {
+      const target = payload.address.toLowerCase()
+      const rows = await sql`
+        SELECT value_json FROM public.system_policies WHERE key = 'rate_limited_wallets' LIMIT 1
+      `
+      const current = new Set<string>(
+        Array.isArray(rows[0]?.value_json)
+          ? (rows[0].value_json as unknown[]).filter((x): x is string => typeof x === 'string')
+          : [],
+      )
+      if (payload.limited) {
+        current.add(target)
+      } else {
+        current.delete(target)
+      }
+      const nextList = [...current]
+      await sql`
+        INSERT INTO public.system_policies (key, value_json, updated_by, updated_at)
+        VALUES ('rate_limited_wallets', ${sql.json(nextList)}, ${actor}, now())
+        ON CONFLICT (key) DO UPDATE
+        SET value_json = EXCLUDED.value_json,
+            updated_by = EXCLUDED.updated_by,
+            updated_at = now()
+      `
+      const auditId = `aud-rl-${Date.now()}`
+      await sql`
+        INSERT INTO public.admin_log (id, actor, category, action, target, detail)
+        VALUES (
+          ${auditId},
+          ${actor},
+          'gas',
+          ${payload.limited ? 'quota.limit' : 'quota.unlimit'},
+          ${target},
+          ${payload.limited ? 'Wallet added to persistent rate-limit list' : 'Wallet removed from rate-limit list'}
+        )
+        ON CONFLICT (id) DO NOTHING
+      `
+      return {}
     }
   }
+}
+
+export type AdminSearchResultDto = {
+  kind: 'user' | 'post' | 'roll'
+  id: string
+  title: string
+  subtitle: string
+  href: string
+}
+
+export async function searchAdminFromDb(rawQuery: string): Promise<AdminSearchResultDto[]> {
+  const q = rawQuery.trim().slice(0, 80)
+  if (!q) return []
+  const sql = getSql()
+  const pattern = `%${q.replace(/[%_\\]/g, '\\$&')}%`
+
+  const [users, posts, rolls] = await Promise.all([
+    sql`
+      SELECT address, handle, banned_at
+      FROM public.users
+      WHERE address ILIKE ${pattern} OR COALESCE(handle, '') ILIKE ${pattern}
+      ORDER BY updated_at DESC
+      LIMIT 6
+    `,
+    sql`
+      SELECT id, shooter, caption, photo_hash, tx_hash, roll_id, frame
+      FROM public.posts
+      WHERE id ILIKE ${pattern}
+         OR photo_hash ILIKE ${pattern}
+         OR COALESCE(tx_hash, '') ILIKE ${pattern}
+         OR caption ILIKE ${pattern}
+         OR shooter ILIKE ${pattern}
+      ORDER BY created_at DESC
+      LIMIT 6
+    `,
+    /^\d+$/.test(q)
+      ? sql`
+          SELECT id, owner, film_id, frames_used, frames
+          FROM public.rolls
+          WHERE id = ${Number(q)}
+          LIMIT 3
+        `
+      : Promise.resolve([]),
+  ])
+
+  const results: AdminSearchResultDto[] = []
+  for (const u of users) {
+    const addr = String(u.address).toLowerCase()
+    results.push({
+      kind: 'user',
+      id: addr,
+      title: u.handle ? `@${String(u.handle)}` : `${addr.slice(0, 8)}…${addr.slice(-6)}`,
+      subtitle: `${addr}${u.banned_at ? ' · BANNED' : ''}`,
+      href: `/u/${addr}`,
+    })
+  }
+  for (const p of posts) {
+    results.push({
+      kind: 'post',
+      id: String(p.id),
+      title: `Post ${String(p.id)} · Roll #${Number(p.roll_id)} F${Number(p.frame)}`,
+      subtitle: String(p.caption || p.photo_hash).slice(0, 72),
+      href: `/p/${String(p.id)}`,
+    })
+  }
+  for (const r of rolls) {
+    results.push({
+      kind: 'roll',
+      id: String(r.id),
+      title: `Roll #${Number(r.id)} (${Number(r.frames_used)}/${Number(r.frames)} EXP)`,
+      subtitle: `Owner ${String(r.owner).toLowerCase()}`,
+      href: `/darkroom/${Number(r.id)}`,
+    })
+  }
+  return results
 }
 
 export type PhotoVerificationDto = {
@@ -2052,7 +2445,7 @@ export type DbMutationPayload =
       type: 'post.report'
       postId: string
       reporter: string
-      reason: 'nsfw' | 'spam' | 'copyright' | 'harassment'
+      reason: 'nsfw' | 'spam' | 'copyright' | 'harassment' | 'pdpa'
       note?: string
     }
   | { type: 'profile.save'; address: string; handle: string | null; bio: string }
@@ -2066,14 +2459,13 @@ export type DbMutationPayload =
       entry: {
         id: string
         actor: string
-        category: 'moderation' | 'films' | 'users' | 'gas' | 'contract'
+        category: 'moderation' | 'films' | 'users' | 'gas' | 'contract' | 'ops'
         action: string
         target: string
         detail: string
         txHash?: string
       }
     }
-  | { type: 'audit.remove'; id: string }
   | {
       type: 'roll.claim'
       roll: {
@@ -2177,6 +2569,7 @@ export async function applyDbMutation(payload: DbMutationPayload): Promise<void>
     }
 
     case 'post.report': {
+      await ensureEnterpriseAdminTables(sql)
       await sql`
         INSERT INTO public.reports (post_id, reporter, reason, note)
         VALUES (${payload.postId}, ${payload.reporter.toLowerCase()}, ${payload.reason}, ${payload.note ?? null})
@@ -2240,17 +2633,13 @@ export async function applyDbMutation(payload: DbMutationPayload): Promise<void>
     }
 
     case 'audit.record': {
+      await ensureEnterpriseAdminTables(sql)
       const e = payload.entry
       await sql`
         INSERT INTO public.admin_log (id, actor, category, action, target, detail, tx_hash)
         VALUES (${e.id}, ${e.actor.toLowerCase()}, ${e.category}, ${e.action}, ${e.target}, ${e.detail}, ${e.txHash ?? null})
         ON CONFLICT (id) DO NOTHING
       `
-      return
-    }
-
-    case 'audit.remove': {
-      await sql`DELETE FROM public.admin_log WHERE id = ${payload.id}`
       return
     }
 

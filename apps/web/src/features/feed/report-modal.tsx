@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { reportPost, type FeedPost, type FeedReportReason } from './post-store'
 import { frameMark } from './post-visual'
 
-const REASONS: readonly FeedReportReason[] = ['nsfw', 'spam', 'copyright', 'harassment']
+const REASONS: readonly FeedReportReason[] = ['pdpa', 'nsfw', 'spam', 'copyright', 'harassment']
 
 export function ReportModal({
   post,

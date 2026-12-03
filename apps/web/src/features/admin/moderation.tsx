@@ -14,13 +14,11 @@ import {
   cn,
   truncateHash,
 } from '@chainroll/ui'
-import { Ban, Check, EyeOff, RotateCcw, ShieldAlert, Sparkles } from 'lucide-react'
+import { Ban, Check, EyeOff, Loader2, RotateCcw, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { recordAudit, removeAudit, setModerationDecision, useAdminStore } from './audit-store'
+import { purgePostFromR2, recordAudit, setModerationDecision, useAdminStore } from './audit-store'
 import type { ModerationDecision, ModerationItem } from './mock-data'
-
-const DEFAULT_ACTOR = '0x243d78f9c2a0114e9b6c88a12f00431d9a4c9350'
 
 type UndoEntry = {
   itemId: string
@@ -32,6 +30,7 @@ type UndoEntry = {
 }
 
 const REASON_TONE = {
+  pdpa: 'danger',
   nsfw: 'danger',
   spam: 'warning',
   copyright: 'info',
@@ -48,12 +47,14 @@ const STATUS_TONE = {
 export function AdminModeration() {
   const t = useTranslations('admin.moderation')
   const { address } = useWallet()
-  const { moderation } = useAdminStore()
+  const { moderation, permissions } = useAdminStore()
 
   const [filter, setFilter] = useState<'pending' | 'resolved' | 'all'>('pending')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [undo, setUndo] = useState<UndoEntry | null>(null)
+  const [purging, setPurging] = useState(false)
+  const [purgeNote, setPurgeNote] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
   const items = useMemo(() => {
@@ -87,7 +88,7 @@ export function AdminModeration() {
 
   const act = useCallback(
     (decision: Exclude<ModerationDecision, 'pending'>) => {
-      if (!activeItem) return
+      if (!activeItem || !permissions.canModerate || !address) return
       const previousStatus = activeItem.status
       const nextCandidate = items[activeIndex + 1] ?? items[activeIndex - 1] ?? null
       const reasonText = note.trim() || t(`defaultNotes.${decision}`)
@@ -96,7 +97,7 @@ export function AdminModeration() {
       const actionKey =
         decision === 'approved' ? 'post.approve' : decision === 'hidden' ? 'post.hide' : 'user.ban'
       const auditId = recordAudit({
-        actor: address ?? DEFAULT_ACTOR,
+        actor: address,
         category: 'moderation',
         action: actionKey,
         target: decision === 'banned' ? activeItem.shooter : activeItem.postId,
@@ -114,18 +115,47 @@ export function AdminModeration() {
         expiresAt,
       })
       setNote('')
+      setPurgeNote(null)
       if (nextCandidate) setSelectedId(nextCandidate.id)
     },
-    [activeItem, activeIndex, address, items, note, t],
+    [activeItem, activeIndex, address, items, note, permissions.canModerate, t],
   )
 
   const handleUndo = useCallback(() => {
-    if (!undo) return
+    if (!undo || !address) return
     setModerationDecision(undo.itemId, undo.previousStatus)
-    removeAudit(undo.auditId)
+    // Enterprise Append-Only Audit: record compensating revert event instead of deleting history
+    recordAudit({
+      actor: address,
+      category: 'moderation',
+      action: 'moderation.revert',
+      target: undo.postId,
+      detail: `Reverted ${undo.newStatus} -> ${undo.previousStatus} (ref: ${undo.auditId})`,
+    })
     setSelectedId(undo.itemId)
     setUndo(null)
-  }, [undo])
+  }, [address, undo])
+
+  const handleHardPurgeR2 = async () => {
+    if (!activeItem || !permissions.canPurgeR2) return
+    setPurging(true)
+    setPurgeNote(null)
+    try {
+      const res = await purgePostFromR2(activeItem, note.trim() || 'PDPA Hard Purge (R2 + DB)')
+      if (res.ok) {
+        setPurgeNote(
+          res.r2Deleted
+            ? 'Purged from Cloudflare R2 & hidden in DB (immutable audit logged).'
+            : 'Hidden in DB & public URL cleared (immutable audit logged).',
+        )
+        setNote('')
+      } else {
+        setPurgeNote('Hard purge failed — check SUPER_ADMIN permissions.')
+      }
+    } finally {
+      setPurging(false)
+    }
+  }
 
   // Keyboard shortcuts: J/K move, A approve, H hide, B ban (§8.2)
   useEffect(() => {
@@ -436,27 +466,45 @@ export function AdminModeration() {
               </div>
 
               {/* Action buttons with keyboard hints */}
+              {purgeNote && (
+                <p className="border border-frame/40 bg-bg px-3 py-2 font-mono text-2xs text-frame">
+                  {purgeNote}
+                </p>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
                 <span className="font-mono text-2xs text-fg-subtle">
                   {activeIndex + 1} / {items.length}
                 </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => act('approved')}>
-                    <Check />
-                    {t('actions.approve')}
-                    <Kbd>A</Kbd>
-                  </Button>
-                  <Button variant="secondary" size="sm" onClick={() => act('hidden')}>
-                    <EyeOff />
-                    {t('actions.hide')}
-                    <Kbd>H</Kbd>
-                  </Button>
-                  <Button variant="danger" size="sm" onClick={() => act('banned')}>
-                    <Ban />
-                    {t('actions.ban')}
-                    <Kbd>B</Kbd>
-                  </Button>
-                </div>
+                {permissions.canModerate && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="secondary" size="sm" onClick={() => act('approved')}>
+                      <Check />
+                      {t('actions.approve')}
+                      <Kbd>A</Kbd>
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => act('hidden')}>
+                      <EyeOff />
+                      {t('actions.hide')}
+                      <Kbd>H</Kbd>
+                    </Button>
+                    {permissions.canPurgeR2 && (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={purging}
+                        onClick={() => void handleHardPurgeR2()}
+                      >
+                        {purging ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                        PDPA Purge R2
+                      </Button>
+                    )}
+                    <Button variant="danger" size="sm" onClick={() => act('banned')}>
+                      <Ban />
+                      {t('actions.ban')}
+                      <Kbd>B</Kbd>
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           </div>

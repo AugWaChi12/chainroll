@@ -3,7 +3,7 @@
 import type { SampleSceneKind } from '@/features/film'
 import { useSyncExternalStore } from 'react'
 
-export type FeedReportReason = 'nsfw' | 'spam' | 'copyright' | 'harassment'
+export type FeedReportReason = 'nsfw' | 'spam' | 'copyright' | 'harassment' | 'pdpa'
 
 export type FeedReport = {
   reporter: string

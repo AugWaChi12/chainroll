@@ -1,6 +1,6 @@
 'use client'
 
-import { useWallet } from '@/features/wallet'
+import { activeChain, useWallet } from '@/features/wallet'
 import {
   Badge,
   Button,
@@ -13,24 +13,22 @@ import {
   truncateHash,
   type ColumnDef,
 } from '@chainroll/ui'
-import { kubTestnet } from '@chainroll/shared'
-import { Download, Fuel, Loader2, RefreshCw, Sparkles, TriangleAlert } from 'lucide-react'
+import { Download, Flame, Loader2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react'
 import { useFormatter, useTranslations } from 'next-intl'
 import { useEffect, useMemo, useState } from 'react'
 import { bulkHidePosts, downloadCsv, refreshAdminDashboard, useAdminStore } from './audit-store'
-import { kpis as seedKpis, type ShotRow } from './mock-data'
+import type { ShotRow } from './mock-data'
 
-const DEFAULT_ACTOR = '0x243d78f9c2a0114e9b6c88a12f00431d9a4c9350'
 const STATUS_TONE = { confirmed: 'success', pending: 'warning', failed: 'danger' } as const
 
 export function AdminOverview() {
   const t = useTranslations('admin.overview')
   const format = useFormatter()
   const { address } = useWallet()
-  const { kpis, recentShots, moderation, loading } = useAdminStore()
+  const { kpis, ops, recentShots, moderation, loading, permissions, role } = useAdminStore()
   const openReports = moderation.filter((m) => m.status === 'pending').length
   const n = (v: number) => format.number(v)
-  const daysLeft = Math.floor(seedKpis.relayer.balance / seedKpis.relayer.burnPerDay)
+  const explorerUrl = activeChain.blockExplorers?.default.url ?? 'https://testnet.kubscan.com'
 
   const [visualStats, setVisualStats] = useState<{
     geminiConfigured: boolean
@@ -119,7 +117,7 @@ export function AdminOverview() {
         header: t('cols.frame'),
         size: 72,
         cell: ({ getValue }) => (
-          <span className="font-mono text-xs text-frame">▸ {String(getValue())}</span>
+          <span className="font-mono text-2xs text-frame">{String(getValue())}</span>
         ),
       },
       {
@@ -135,26 +133,27 @@ export function AdminOverview() {
           </div>
         ),
       },
-      { accessorKey: 'film', header: t('cols.film') },
+      {
+        accessorKey: 'film',
+        header: t('cols.film'),
+        cell: ({ getValue }) => <Badge>{String(getValue())}</Badge>,
+      },
       {
         accessorKey: 'wallet',
         header: t('cols.wallet'),
         cell: ({ getValue }) => (
           <span className="text-xs text-fg-muted">
-            {getValue() === 'bitkub-next' ? 'Bitkub NEXT' : 'MetaMask'}
+            {getValue() === 'bitkub-next' ? 'KUB Wallet' : 'Web3 Wallet'}
           </span>
         ),
       },
       {
         accessorKey: 'txHash',
         header: t('cols.tx'),
-        enableSorting: false,
-        cell: ({ getValue }) => (
-          <TxHash
-            hash={String(getValue())}
-            explorerUrl={`${kubTestnet.blockExplorers.default.url}/tx/`}
-          />
-        ),
+        cell: ({ getValue }) => {
+          const h = String(getValue())
+          return <TxHash hash={h} explorerUrl={`${explorerUrl}/tx/`} />
+        },
       },
       {
         accessorKey: 'status',
@@ -172,16 +171,13 @@ export function AdminOverview() {
         accessorKey: 'minutesAgo',
         header: t('cols.time'),
         cell: ({ getValue }) => (
-          <span className="font-mono text-xs tabular text-fg-muted">
-            {format.relativeTime(
-              new Date(Date.UTC(2026, 11, 14) - Number(getValue()) * 60_000),
-              new Date(Date.UTC(2026, 11, 14)),
-            )}
+          <span className="font-mono text-2xs text-fg-subtle tabular">
+            {format.relativeTime(new Date(Date.now() - Number(getValue()) * 60_000))}
           </span>
         ),
       },
     ],
-    [t, format],
+    [t, format, explorerUrl],
   )
 
   return (
@@ -192,6 +188,11 @@ export function AdminOverview() {
         description={t('description')}
         actions={
           <>
+            {role && (
+              <Badge tone="info" dot>
+                {role}
+              </Badge>
+            )}
             <Button
               variant="ghost"
               size="sm"
@@ -239,53 +240,48 @@ export function AdminOverview() {
       />
 
       <div className="flex flex-col gap-6 px-4 py-6 md:px-8">
-        {/* relayer warning — shown when < 3 days left (§8.1) */}
-        {daysLeft < 3 && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-4 border border-danger/40 bg-bg-raised px-4 py-3 shadow-[inset_2px_0_0_var(--danger)]"
-          >
-            <TriangleAlert className="size-4 text-danger" aria-hidden />
-            <div className="flex flex-1 flex-col">
-              <span className="text-sm font-medium">{t('relayer.title', { days: daysLeft })}</span>
-              <span className="font-mono text-xs text-fg-muted">
-                {t('relayer.body', {
-                  balance: n(seedKpis.relayer.balance),
-                  burn: n(seedKpis.relayer.burnPerDay),
-                })}
-              </span>
-            </div>
-            <Button variant="danger" size="sm">
-              <Fuel />
-              {t('relayer.action')}
-            </Button>
-          </div>
-        )}
+        {/* Live System Health Telemetry Strip */}
+        <div className="flex flex-wrap items-center gap-3 border border-border bg-bg-raised px-4 py-2.5 font-mono text-2xs">
+          <span className="inline-flex items-center gap-1.5 text-fg-subtle">
+            <ShieldCheck className="size-3.5 text-success" />
+            TELEMETRY
+          </span>
+          <Badge tone="success" dot>
+            PostgreSQL · {n(ops.counts.posts)} posts / {n(ops.counts.rolls)} rolls
+          </Badge>
+          <Badge tone={ops.r2Configured ? 'success' : 'warning'} dot>
+            R2 · {ops.r2Configured ? 'Connected' : 'Local'} ({n(ops.counts.stagedUploads)} staged)
+          </Badge>
+          <Badge tone={ops.geminiConfigured ? 'success' : 'warning'} dot>
+            Gemini AI · {ops.geminiConfigured ? 'Live' : 'Baseline'}
+          </Badge>
+          <span className="ml-auto inline-flex items-center gap-1 text-frame">
+            <Flame className="size-3.5" />
+            Est. Burnt: {kpis.estimatedBurntKub.toFixed(6)} KUB
+          </span>
+        </div>
 
+        {/* Executive KPI Grid — 100% Live DB Metrics */}
         <KPIGrid>
           <KPIStat
             label={t('kpi.shots')}
             value={n(kpis.shotsToday)}
-            hint={`${n(kpis.shotsTotal)} total`}
-            trend={seedKpis.shots.trend}
-          />
-          <KPIStat
-            label={t('kpi.txFailed')}
-            value={n(kpis.txFailed)}
-            higherIsBetter={false}
-            hint={t('kpi.vsYesterday')}
-            trend={seedKpis.txFailed.trend}
+            hint={`${n(kpis.shotsTotal)} total on-chain`}
           />
           <KPIStat
             label={t('kpi.activeUsers')}
             value={n(kpis.activeUsers)}
-            hint={t('kpi.vsYesterday')}
-            trend={seedKpis.activeUsers.trend}
+            hint={`UAW 24h: ${n(kpis.uaw24h)} · 7d: ${n(kpis.uaw7d)}`}
+          />
+          <KPIStat
+            label="1/1 Prints & Escrow"
+            value={`${kpis.printsVolumeKub.toFixed(2)} KUB`}
+            hint={`${n(kpis.printsTotal)} minted · ${kpis.activeEscrowKub.toFixed(2)} KUB escrow`}
           />
           <KPIStat
             label={t('kpi.openReports')}
             value={n(openReports)}
-            hint={t('kpi.needsReview')}
+            hint={`${n(kpis.hiddenPosts)} hidden · ${n(kpis.txFailed)} failed tx`}
             tone={openReports > 0 ? 'danger' : 'default'}
           />
         </KPIGrid>
@@ -313,15 +309,17 @@ export function AdminOverview() {
             </p>
             {reindexNote && <p className="font-mono text-2xs text-frame">{reindexNote}</p>}
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={reindexing}
-            onClick={() => void handleReindexVisual()}
-          >
-            {reindexing ? <Loader2 className="animate-spin" /> : <Sparkles />}
-            {reindexing ? t('aiIndex.indexing') : t('aiIndex.action')}
-          </Button>
+          {permissions.canRunOps && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={reindexing}
+              onClick={() => void handleReindexVisual()}
+            >
+              {reindexing ? <Loader2 className="animate-spin" /> : <Sparkles />}
+              {reindexing ? t('aiIndex.indexing') : t('aiIndex.action')}
+            </Button>
+          )}
         </section>
 
         <section className="flex flex-col gap-3">
@@ -330,22 +328,27 @@ export function AdminOverview() {
             columns={columns}
             data={recentShots}
             getRowId={(r) => r.id}
-            selectable
+            selectable={permissions.canModerate}
             pageSize={12}
-            bulkActions={(selectedRows) => (
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() =>
-                  bulkHidePosts(
-                    selectedRows.map((r) => r.id),
-                    address ?? DEFAULT_ACTOR,
+            bulkActions={
+              permissions.canModerate
+                ? (selectedRows) => (
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => {
+                        if (!address) return
+                        bulkHidePosts(
+                          selectedRows.map((r) => r.id),
+                          address,
+                        )
+                      }}
+                    >
+                      {t('bulkHide')} ({selectedRows.length})
+                    </Button>
                   )
-                }
-              >
-                {t('bulkHide')} ({selectedRows.length})
-              </Button>
-            )}
+                : undefined
+            }
           />
         </section>
       </div>
