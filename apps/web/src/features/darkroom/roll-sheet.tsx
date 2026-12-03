@@ -53,11 +53,7 @@ export function RollSheet({ rollId }: { rollId: bigint }) {
   const stockName = useStockName()
   const { roll, loading, refetch } = useRoll(rollId)
   const { posts } = useFeedStore()
-  const { shots, localCount, cloudCount, syncingCloud, syncNow } = useRollShots(
-    rollId,
-    roll,
-    posts,
-  )
+  const { shots, localCount, cloudCount, syncingCloud, syncNow } = useRollShots(rollId, roll, posts)
   const [reviewIndex, setReviewIndex] = useState<number | null>(null)
   const [composerFrame, setComposerFrame] = useState<number | null>(null)
   const [exportingSheet, setExportingSheet] = useState(false)

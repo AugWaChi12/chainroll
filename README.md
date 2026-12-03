@@ -18,10 +18,10 @@ Live MVP (KUB Testnet): **[https://chainroll.art](https://chainroll.art)**
 
 ## Live Smart Contracts — KUB Testnet (`Chain ID: 25925`)
 
-| Contract                  | Address                                      | Notes                                                                                                                                     |
-| :------------------------ | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| **`ChainRoll.sol`**       | `0x54Aa4a0f7d54014Ba6785afF8926A7e4E2d61833` | Daily roll claims (configurable, 2 rolls/day, UTC+7), per-frame `photoHash` proof, `develop` / `developEarly`, Bitkub NEXT `router`-ready |
-| **`ChainRollPrints.sol`** | `0x4eeFa5d9c1dd449c0Cc48AeE40FDc89AE5771730` | 1/1 Analog Print NFT (ERC-721 + ERC-2981 5% royalty + on-chain escrow offers)                                                             |
+| Contract                  | Address                                      | Notes                                                                                                                                    |
+| :------------------------ | :------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
+| **`ChainRoll.sol`**       | `0x54Aa4a0f7d54014Ba6785afF8926A7e4E2d61833` | Daily roll claims (configurable, 2 rolls/day, UTC+7), per-frame `photoHash` proof, `develop` / `developEarly`, KUB Wallet `router`-ready |
+| **`ChainRollPrints.sol`** | `0x4eeFa5d9c1dd449c0Cc48AeE40FDc89AE5771730` | 1/1 Analog Print NFT (ERC-721 + ERC-2981 5% royalty + on-chain escrow offers)                                                            |
 
 ---
 
@@ -60,6 +60,6 @@ pnpm dev          # web → http://localhost:3000
 ```bash
 pnpm lint         # ESLint (0 errors, 0 warnings)
 pnpm typecheck    # Next.js typegen + tsc --noEmit
-pnpm test         # 45 Vitest web & security tests
+pnpm test         # 50 Vitest web & security tests
 cd packages/contracts && pnpm exec forge test   # 35 Foundry smart contract tests
 ```

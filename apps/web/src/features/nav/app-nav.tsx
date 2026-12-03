@@ -151,10 +151,7 @@ export function AppNav({ children }: { children: ReactNode }) {
 
             <span aria-hidden className="hidden h-4 w-px bg-border md:block" />
 
-            <nav
-              aria-label={t('label')}
-              className="hidden shrink-0 items-center gap-1 md:flex"
-            >
+            <nav aria-label={t('label')} className="hidden shrink-0 items-center gap-1 md:flex">
               {[
                 { href: '/feed' as Route, label: t('feed') },
                 { href: '/films' as Route, label: t('films') },

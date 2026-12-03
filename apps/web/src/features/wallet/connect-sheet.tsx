@@ -360,8 +360,7 @@ export function WalletButton({ onOpen }: { onOpen: () => void }) {
       </Button>
     )
 
-  const explorerBase =
-    activeChain.blockExplorers?.default.url ?? 'https://testnet.kubscan.com'
+  const explorerBase = activeChain.blockExplorers?.default.url ?? 'https://testnet.kubscan.com'
 
   return (
     <div className="relative flex shrink-0 items-center" data-wallet-menu>
@@ -439,7 +438,11 @@ export function WalletButton({ onOpen }: { onOpen: () => void }) {
                   }}
                   className="inline-flex size-6 items-center justify-center rounded-xs border border-border bg-bg text-fg-muted hover:border-border-strong hover:text-fg"
                 >
-                  {copiedAddr ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
+                  {copiedAddr ? (
+                    <Check className="size-3 text-success" />
+                  ) : (
+                    <Copy className="size-3" />
+                  )}
                 </button>
                 <a
                   href={`${explorerBase}/address/${w.address}`}

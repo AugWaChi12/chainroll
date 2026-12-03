@@ -58,10 +58,7 @@ export async function POST(req: Request) {
 
   try {
     const expired = await fetchExpiredStagedUploads(minAgeMinutes, 200)
-    const rollMetaCache = new Map<
-      number,
-      Awaited<ReturnType<typeof getRollMetaFromDbOrChain>>
-    >()
+    const rollMetaCache = new Map<number, Awaited<ReturnType<typeof getRollMetaFromDbOrChain>>>()
 
     for (const item of expired) {
       checked += 1
