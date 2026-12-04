@@ -1,5 +1,5 @@
 import { defaultSceneTags, expandVisualQuery, tagPhotoWithGemini } from '@/server/ai/visual-tagger'
-import { getSiteBaseUrl, notifyTelegramAsync } from '@/server/alerts/telegram'
+import { getSiteBaseUrl, notifyTelegramAsync, shortAddr } from '@/server/alerts/telegram'
 import { getR2Config, publicFeedKey, signR2PresignedUrl } from '@/server/storage/r2'
 import { chainRollAbi, chainRollAddress } from '@chainroll/contracts'
 import postgres, { type Sql } from 'postgres'
@@ -2527,13 +2527,32 @@ export type DbMutationPayload =
       readyAtSec: number
     }
 
-async function ensureUser(sql: Sql, address: string) {
+async function ensureUser(sql: Sql, address: string): Promise<boolean> {
   const norm = address.toLowerCase()
-  await sql`
+  const rows = await sql`
     INSERT INTO public.users (address)
     VALUES (${norm})
     ON CONFLICT (address) DO NOTHING
+    RETURNING address
   `
+  if (rows.length > 0) {
+    const base = getSiteBaseUrl()
+    notifyTelegramAsync({
+      severity: 'P2',
+      channel: 'growth',
+      tag: 'NEW USER',
+      title: 'New Photographer Joined ChainRoll',
+      fields: [{ label: 'Wallet', value: shortAddr(norm) }],
+      buttons: [
+        { text: '👤 View Profile', url: `${base}/u/${norm}` },
+        { text: '👥 Open Users', url: `${base}/admin/users` },
+      ],
+      cooldownKey: `new_user:${norm}`,
+      cooldownMs: 24 * 60 * 60 * 1000,
+    })
+    return true
+  }
+  return false
 }
 
 export async function applyDbMutation(payload: DbMutationPayload): Promise<void> {

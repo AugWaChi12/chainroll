@@ -22,6 +22,7 @@ type TelegramPolicyState = {
   enableP0: boolean
   enableP1: boolean
   enableP2: boolean
+  enableGrowth: boolean
   enableDigest: boolean
   minPrintKub: number
   quietHoursStart: number | null
@@ -33,6 +34,7 @@ const DEFAULT_TG_POLICY: TelegramPolicyState = {
   enableP0: true,
   enableP1: true,
   enableP2: true,
+  enableGrowth: true,
   enableDigest: true,
   minPrintKub: 0,
   quietHoursStart: 23,
@@ -375,13 +377,14 @@ export function AdminOps() {
             always ring immediately regardless of quiet hours.
           </p>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
             {(
               [
                 ['enabled', 'Master Switch', 'All outbound alerts'],
                 ['enableP0', '🚨 P0 Critical', 'PDPA, contract, outage'],
                 ['enableP1', '⚠️ P1 High', 'Reports, bans, 1/1 sales'],
                 ['enableP2', 'ℹ️ P2 Ops', 'R2 sweep, gas, AI batch'],
+                ['enableGrowth', '🌱 Growth', 'New user, develop, post (10/10m)'],
                 ['enableDigest', '📊 P3 Digest', '09:00 ICT summary'],
               ] as const
             ).map(([key, label, hint]) => {

@@ -170,7 +170,39 @@ export async function POST(req: Request) {
     const base = getSiteBaseUrl()
     const explorer = getExplorerBaseUrl()
 
-    if (payload.type === 'post.report') {
+    if (payload.type === 'post.create') {
+      const p = payload.post
+      notifyTelegramAsync({
+        severity: 'P2',
+        channel: 'growth',
+        tag: 'NEW POST',
+        title: 'New Frame Published to Feed',
+        fields: [
+          { label: 'Post ID', value: p.id },
+          { label: 'Shooter', value: shortAddr(p.shooter) },
+          { label: 'Roll / Frame', value: `#${p.rollId} · Frame ${p.frame}` },
+        ],
+        note: p.caption || undefined,
+        buttons: [{ text: '🖼 View Post', url: `${base}/p/${encodeURIComponent(p.id)}` }],
+        cooldownKey: `new_post:${p.id}`,
+        cooldownMs: 10 * 60 * 1000,
+      })
+    } else if (payload.type === 'roll.develop') {
+      notifyTelegramAsync({
+        severity: 'P2',
+        channel: 'growth',
+        tag: 'ROLL DEVELOPED',
+        title: `Film Roll #${payload.rollId} Developed`,
+        fields: [
+          { label: 'Roll ID', value: `#${payload.rollId}` },
+          { label: 'Frames', value: `${payload.frames} frames` },
+          { label: 'Owner', value: shortAddr(session.address) },
+        ],
+        buttons: [{ text: '📊 Open Admin', url: `${base}/admin` }],
+        cooldownKey: `roll_dev:${payload.rollId}`,
+        cooldownMs: 60 * 60 * 1000,
+      })
+    } else if (payload.type === 'post.report') {
       const isPdpa = payload.reason === 'pdpa'
       notifyTelegramAsync({
         severity: isPdpa ? 'P0' : 'P1',

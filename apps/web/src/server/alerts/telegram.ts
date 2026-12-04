@@ -1,13 +1,14 @@
 import { ensureEnterpriseAdminTables, getSql } from '@/server/db'
 
 export type AlertSeverity = 'P0' | 'P1' | 'P2' | 'P3'
-export type AlertChannel = 'critical' | 'moderation' | 'market' | 'ops' | 'digest'
+export type AlertChannel = 'critical' | 'moderation' | 'market' | 'ops' | 'digest' | 'growth'
 
 export type TelegramAlertPolicy = {
   enabled: boolean
   enableP0: boolean
   enableP1: boolean
   enableP2: boolean
+  enableGrowth: boolean
   enableDigest: boolean
   minPrintKub: number
   quietHoursStart: number | null // 0-23 ICT (UTC+7)
@@ -19,6 +20,7 @@ export const DEFAULT_TELEGRAM_ALERT_POLICY: TelegramAlertPolicy = {
   enableP0: true,
   enableP1: true,
   enableP2: true,
+  enableGrowth: true,
   enableDigest: true,
   minPrintKub: 0,
   quietHoursStart: 23,
@@ -61,6 +63,10 @@ const SEVERITY_BADGE: Record<AlertSeverity, string> = {
 
 const cooldownMap = new Map<string, number>()
 const authFailBuckets = new Map<string, number[]>()
+const growthTimestamps: number[] = []
+
+const GROWTH_MAX_PER_WINDOW = 10
+const GROWTH_WINDOW_MS = 10 * 60 * 1000
 
 let cachedPolicy: { value: TelegramAlertPolicy; expiresAt: number } | null = null
 
@@ -122,6 +128,7 @@ export function getTelegramConfig() {
     market: parseThread(process.env.TELEGRAM_THREAD_MARKET),
     ops: parseThread(process.env.TELEGRAM_THREAD_OPS),
     digest: parseThread(process.env.TELEGRAM_THREAD_DIGEST),
+    growth: parseThread(process.env.TELEGRAM_THREAD_GROWTH),
   }
 
   const hasTopics = Object.values(threads).some((v) => typeof v === 'number')
@@ -155,6 +162,10 @@ export function normalizeTelegramPolicy(raw: unknown): TelegramAlertPolicy {
     enableP0: typeof r.enableP0 === 'boolean' ? r.enableP0 : DEFAULT_TELEGRAM_ALERT_POLICY.enableP0,
     enableP1: typeof r.enableP1 === 'boolean' ? r.enableP1 : DEFAULT_TELEGRAM_ALERT_POLICY.enableP1,
     enableP2: typeof r.enableP2 === 'boolean' ? r.enableP2 : DEFAULT_TELEGRAM_ALERT_POLICY.enableP2,
+    enableGrowth:
+      typeof r.enableGrowth === 'boolean'
+        ? r.enableGrowth
+        : DEFAULT_TELEGRAM_ALERT_POLICY.enableGrowth,
     enableDigest:
       typeof r.enableDigest === 'boolean'
         ? r.enableDigest
@@ -215,7 +226,7 @@ export async function saveTelegramAlertPolicy(
       'ops',
       'alerts.policy_update',
       'Telegram Alerting',
-      ${`enabled=${normalized.enabled} · P0=${normalized.enableP0} · P1=${normalized.enableP1} · P2=${normalized.enableP2} · digest=${normalized.enableDigest} · minPrint=${normalized.minPrintKub} KUB`}
+      ${`enabled=${normalized.enabled} · P0=${normalized.enableP0} · P1=${normalized.enableP1} · P2=${normalized.enableP2} · growth=${normalized.enableGrowth} · digest=${normalized.enableDigest} · minPrint=${normalized.minPrintKub} KUB`}
     )
     ON CONFLICT (id) DO NOTHING
   `
@@ -249,12 +260,28 @@ export function formatTelegramMessageHtml(input: TelegramAlertInput, now = new D
 export function shouldAllowAlertByPolicy(
   severity: AlertSeverity,
   policy: TelegramAlertPolicy,
+  channel?: AlertChannel,
 ): boolean {
   if (!policy.enabled) return false
+  if (channel === 'growth') return policy.enableGrowth
   if (severity === 'P0') return policy.enableP0
   if (severity === 'P1') return policy.enableP1
   if (severity === 'P2') return policy.enableP2
   return policy.enableDigest
+}
+
+/**
+ * Sliding-window anti-flood cap for Growth / User Activity signals (max 10 per 10 minutes).
+ */
+export function checkGrowthRateLimit(now = Date.now()): boolean {
+  while (growthTimestamps.length > 0 && now - growthTimestamps[0]! >= GROWTH_WINDOW_MS) {
+    growthTimestamps.shift()
+  }
+  if (growthTimestamps.length >= GROWTH_MAX_PER_WINDOW) {
+    return false
+  }
+  growthTimestamps.push(now)
+  return true
 }
 
 export function checkCooldown(key: string | undefined, cooldownMs: number | undefined): boolean {
@@ -284,8 +311,11 @@ export async function sendTelegramAlert(input: TelegramAlertInput): Promise<Tele
 
   if (!input.force) {
     const policy = await getTelegramAlertPolicy()
-    if (!shouldAllowAlertByPolicy(input.severity, policy)) {
+    if (!shouldAllowAlertByPolicy(input.severity, policy, input.channel)) {
       return { ok: false, skippedReason: 'disabled_by_policy' }
+    }
+    if (input.channel === 'growth' && !checkGrowthRateLimit(now.getTime())) {
+      return { ok: false, skippedReason: 'growth_rate_limited' }
     }
     if (!checkCooldown(input.cooldownKey, input.cooldownMs)) {
       return { ok: false, skippedReason: 'cooldown' }
@@ -412,5 +442,6 @@ export async function sendTestTelegramAlert(actorAddress: string): Promise<Teleg
 export function resetAlertCachesForTests(): void {
   cooldownMap.clear()
   authFailBuckets.clear()
+  growthTimestamps.length = 0
   cachedPolicy = null
 }

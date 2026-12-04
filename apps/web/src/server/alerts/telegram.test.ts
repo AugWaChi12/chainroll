@@ -10,6 +10,7 @@ vi.mock('@/server/db', () => ({
 import {
   DEFAULT_TELEGRAM_ALERT_POLICY,
   checkCooldown,
+  checkGrowthRateLimit,
   escapeTelegramHtml,
   formatTelegramMessageHtml,
   isInQuietHours,
@@ -100,5 +101,20 @@ describe('telegram alerting engine', () => {
     expect(normalized.minPrintKub).toBe(0)
     expect(normalized.quietHoursStart).toBe(23)
     expect(normalized.quietHoursEnd).toBeNull()
+  })
+
+  it('controls growth signals independently and caps burst at 10 per 10 minutes', () => {
+    const growthOff = { ...DEFAULT_TELEGRAM_ALERT_POLICY, enableGrowth: false }
+    expect(shouldAllowAlertByPolicy('P2', growthOff, 'growth')).toBe(false)
+    expect(shouldAllowAlertByPolicy('P2', growthOff, 'ops')).toBe(true)
+
+    const baseTime = 1_700_000_000_000
+    for (let i = 0; i < 10; i++) {
+      expect(checkGrowthRateLimit(baseTime + i * 1000)).toBe(true)
+    }
+    // 11th event inside 10-minute window is dropped cleanly
+    expect(checkGrowthRateLimit(baseTime + 30_000)).toBe(false)
+    // After 10 minutes + 1s, window slides and allows again
+    expect(checkGrowthRateLimit(baseTime + 10 * 60 * 1000 + 1000)).toBe(true)
   })
 })
