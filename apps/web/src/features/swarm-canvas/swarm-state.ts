@@ -17,10 +17,10 @@ export const SWARM_AGENTS: readonly SwarmAgentSpec[] = [
   {
     id: 'kubHash',
     color: '#F59E0B',
-    baseX: 16,
-    baseY: 20,
+    baseX: 14,
+    baseY: 38,
     settledX: 14,
-    settledY: 16,
+    settledY: 36,
     animClass: 'cr-swarm-a',
   },
   {
