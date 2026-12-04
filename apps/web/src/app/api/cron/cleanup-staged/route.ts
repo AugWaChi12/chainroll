@@ -1,3 +1,4 @@
+import { getSiteBaseUrl, notifyTelegramAsync } from '@/server/alerts/telegram'
 import {
   deleteStagedUpload,
   fetchExpiredStagedUploads,
@@ -108,6 +109,22 @@ export async function POST(req: Request) {
       } catch {
         failed += 1
       }
+    }
+
+    if (rescued > 0 || deleted > 0 || failed > 0) {
+      const base = getSiteBaseUrl()
+      notifyTelegramAsync({
+        severity: failed > 0 ? 'P1' : 'P2',
+        channel: 'ops',
+        tag: 'CRON R2 SWEEP',
+        title: 'Scheduled R2 Pre-Stage Cleanup Report',
+        fields: [
+          { label: 'Checked', value: String(checked) },
+          { label: 'Rescued / Deleted / Failed', value: `${rescued} / ${deleted} / ${failed}` },
+          { label: 'Min Age', value: `${minAgeMinutes} min` },
+        ],
+        buttons: [{ text: '⚙️ Open Infra Ops', url: `${base}/admin/ops` }],
+      })
     }
 
     return NextResponse.json({

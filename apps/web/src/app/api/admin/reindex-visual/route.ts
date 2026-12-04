@@ -1,3 +1,4 @@
+import { getSiteBaseUrl, notifyTelegramAsync, shortAddr } from '@/server/alerts/telegram'
 import { getServerSession, isOnChainAdminOrCurator } from '@/server/auth/session'
 import { fetchVisualIndexStatsFromDb, reindexUntaggedPostsFromDb } from '@/server/db'
 import { checkRateLimit, clientIpFromRequest } from '@/server/security/rate-limit'
@@ -86,6 +87,20 @@ export async function POST(req: Request) {
 
   try {
     const result = await reindexUntaggedPostsFromDb(parsedBody)
+    if (result.processed > 0) {
+      const base = getSiteBaseUrl()
+      notifyTelegramAsync({
+        severity: 'P2',
+        channel: 'ops',
+        tag: 'AI RE-INDEX',
+        title: 'Gemini Vision Batch Index Completed',
+        fields: [
+          { label: 'Tagged / Processed', value: `${result.tagged} / ${result.processed} posts` },
+          { label: 'Admin', value: shortAddr(session.address) },
+        ],
+        buttons: [{ text: '⚙️ Open Infra Ops', url: `${base}/admin/ops` }],
+      })
+    }
     return NextResponse.json({ ok: true, ...result })
   } catch (err) {
     return NextResponse.json(

@@ -1,6 +1,19 @@
+import {
+  getSiteBaseUrl,
+  getTelegramAlertPolicy,
+  getTelegramConfig,
+  normalizeTelegramPolicy,
+  notifyTelegramAsync,
+  saveTelegramAlertPolicy,
+  sendTelegramAlert,
+  sendTestTelegramAlert,
+  shortAddr,
+  trackAdminAuthFailure,
+} from '@/server/alerts/telegram'
 import { getServerSession, permissionsForRole, resolveAdminRole } from '@/server/auth/session'
 import {
   deleteStagedUpload,
+  fetchAdminDashboardFromDb,
   fetchExpiredStagedUploads,
   getRollMetaFromDbOrChain,
   getSql,
@@ -14,12 +27,12 @@ import { NextResponse } from 'next/server'
 export const dynamic = 'force-dynamic'
 
 /**
- * POST /api/admin/ops
- * Admin-authenticated infrastructure actions (currently: trigger R2 staged uploads cleanup & rescue).
+ * GET /api/admin/ops
+ * Returns live operational config (Telegram alerting connection status + policy).
  */
-export async function POST(req: Request) {
+export async function GET(req: Request) {
   const ip = clientIpFromRequest(req)
-  const rl = checkRateLimit(`admin:ops:${ip}`, 10, 60_000)
+  const rl = checkRateLimit(`admin:ops:get:${ip}`, 60, 60_000)
   if (!rl.allowed) {
     return NextResponse.json(
       { ok: false, error: 'Rate limit exceeded' },
@@ -32,13 +45,147 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 })
   }
   const role = await resolveAdminRole(session.address)
-  if (!permissionsForRole(role).canRunOps) {
+  if (!permissionsForRole(role).canRead) {
+    trackAdminAuthFailure(ip, session.address, 'GET /api/admin/ops')
+    return NextResponse.json({ ok: false, error: 'Admin access required' }, { status: 403 })
+  }
+
+  const cfg = getTelegramConfig()
+  const policy = await getTelegramAlertPolicy()
+  return NextResponse.json({
+    ok: true,
+    telegram: {
+      configured: cfg.configured,
+      mode: cfg.mode,
+      policy,
+    },
+  })
+}
+
+/**
+ * POST /api/admin/ops
+ * Admin-authenticated infrastructure actions:
+ *   - default / `r2.cleanup`: trigger R2 staged uploads cleanup & rescue
+ *   - `telegram.test`: send immediate test ping to configured Telegram bot
+ *   - `telegram.digest`: send P3 Daily Executive Summary immediately
+ *   - `telegram.policy`: update persistent Telegram alert policy in PostgreSQL (SUPER_ADMIN only)
+ */
+export async function POST(req: Request) {
+  const ip = clientIpFromRequest(req)
+  const rl = checkRateLimit(`admin:ops:${ip}`, 15, 60_000)
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: 'Rate limit exceeded' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } },
+    )
+  }
+
+  const session = await getServerSession()
+  if (!session) {
+    return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 })
+  }
+  const role = await resolveAdminRole(session.address)
+  const perms = permissionsForRole(role)
+  if (!perms.canRunOps) {
+    trackAdminAuthFailure(ip, session.address, 'POST /api/admin/ops')
     return NextResponse.json(
       { ok: false, error: 'SUPER_ADMIN or CURATOR role required' },
       { status: 403 },
     )
   }
 
+  let body: Record<string, unknown> = {}
+  try {
+    const raw = await req.text()
+    if (raw.trim()) {
+      body = (JSON.parse(raw) as Record<string, unknown>) ?? {}
+    }
+  } catch {
+    body = {}
+  }
+
+  const action = typeof body.action === 'string' ? body.action : 'r2.cleanup'
+
+  if (action === 'telegram.test') {
+    const res = await sendTestTelegramAlert(session.address)
+    return NextResponse.json(res, { status: res.ok ? 200 : 502 })
+  }
+
+  if (action === 'telegram.policy') {
+    if (!perms.canManagePolicy) {
+      return NextResponse.json(
+        { ok: false, error: 'SUPER_ADMIN role required to edit alert policies' },
+        { status: 403 },
+      )
+    }
+    try {
+      const normalized = normalizeTelegramPolicy(body.policy)
+      const saved = await saveTelegramAlertPolicy(normalized, session.address)
+      return NextResponse.json({ ok: true, policy: saved })
+    } catch (err) {
+      return NextResponse.json(
+        { ok: false, error: err instanceof Error ? err.message : 'Failed to save alert policy' },
+        { status: 500 },
+      )
+    }
+  }
+
+  if (action === 'telegram.digest') {
+    try {
+      const data = await fetchAdminDashboardFromDb()
+      const pendingReports = data.moderation.filter((r) => r.status === 'pending').length
+      const pdpaPending = data.moderation.filter(
+        (r) => r.status === 'pending' && r.reason === 'pdpa',
+      ).length
+      const base = getSiteBaseUrl()
+      const res = await sendTelegramAlert({
+        severity: 'P3',
+        channel: 'digest',
+        tag: 'ON-DEMAND DIGEST',
+        title: 'ChainRoll Live Executive Summary',
+        fields: [
+          {
+            label: 'Active Users (24h / 7d)',
+            value: `${data.kpis.uaw24h} / ${data.kpis.uaw7d} wallets`,
+          },
+          {
+            label: 'Rolls / Shots Confirmed',
+            value: `${data.ops.counts.rolls} rolls · ${data.ops.counts.shots} shots`,
+          },
+          {
+            label: 'Feed Posts / Prints',
+            value: `${data.ops.counts.posts} posts · ${data.kpis.printsTotal} prints`,
+          },
+          {
+            label: 'Print Volume / Escrow',
+            value: `${data.kpis.printsVolumeKub.toFixed(2)} KUB vol · ${data.kpis.activeEscrowKub.toFixed(2)} KUB escrow`,
+          },
+          {
+            label: 'Zurich EIP-1559 Burnt',
+            value: `${data.kpis.estimatedBurntKub.toFixed(6)} KUB`,
+          },
+          {
+            label: 'Moderation Queue',
+            value:
+              pendingReports > 0
+                ? `${pendingReports} pending${pdpaPending > 0 ? ` (${pdpaPending} PDPA)` : ''}`
+                : '0 pending (Clear)',
+          },
+          { label: 'Triggered By', value: shortAddr(session.address) },
+        ],
+        buttons: [{ text: '📊 Open Admin Overview', url: `${base}/admin` }],
+        force: true,
+      })
+      return NextResponse.json(res, { status: res.ok ? 200 : 502 })
+    } catch (err) {
+      return NextResponse.json(
+        { ok: false, error: err instanceof Error ? err.message : 'Digest failed' },
+        { status: 500 },
+      )
+    }
+  }
+
+  // Default action: r2.cleanup
   const r2 = getR2Config()
   if (!r2) {
     return NextResponse.json(
@@ -48,13 +195,8 @@ export async function POST(req: Request) {
   }
 
   let minAgeMinutes = 30
-  try {
-    const body = (await req.json()) as { minAgeMinutes?: number }
-    if (typeof body.minAgeMinutes === 'number' && Number.isFinite(body.minAgeMinutes)) {
-      minAgeMinutes = Math.max(0, Math.min(1440, Math.floor(body.minAgeMinutes)))
-    }
-  } catch {
-    // default 30 min
+  if (typeof body.minAgeMinutes === 'number' && Number.isFinite(body.minAgeMinutes)) {
+    minAgeMinutes = Math.max(0, Math.min(1440, Math.floor(body.minAgeMinutes)))
   }
 
   let checked = 0
@@ -128,6 +270,21 @@ export async function POST(req: Request) {
       )
       ON CONFLICT (id) DO NOTHING
     `
+
+    const base = getSiteBaseUrl()
+    notifyTelegramAsync({
+      severity: 'P2',
+      channel: 'ops',
+      tag: 'R2 SWEEP',
+      title: 'Manual R2 Pre-Stage Sweep Finished',
+      fields: [
+        { label: 'Checked', value: String(checked) },
+        { label: 'Rescued / Deleted / Failed', value: `${rescued} / ${deleted} / ${failed}` },
+        { label: 'Min Age', value: `${minAgeMinutes} min` },
+        { label: 'Admin', value: shortAddr(session.address) },
+      ],
+      buttons: [{ text: '⚙️ Open Infra Ops', url: `${base}/admin/ops` }],
+    })
 
     return NextResponse.json({
       ok: true,

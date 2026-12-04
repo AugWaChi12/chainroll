@@ -1,4 +1,5 @@
 import { defaultSceneTags, expandVisualQuery, tagPhotoWithGemini } from '@/server/ai/visual-tagger'
+import { getSiteBaseUrl, notifyTelegramAsync } from '@/server/alerts/telegram'
 import { getR2Config, publicFeedKey, signR2PresignedUrl } from '@/server/storage/r2'
 import { chainRollAbi, chainRollAddress } from '@chainroll/contracts'
 import postgres, { type Sql } from 'postgres'
@@ -164,6 +165,19 @@ export async function tagAndSavePostVisuals(
         INSERT INTO public.reports (post_id, reporter, reason, note)
         VALUES (${postId}, '0x0000000000000000000000000000000000000000', 'nsfw', ${note})
       `
+      const base = getSiteBaseUrl()
+      notifyTelegramAsync({
+        severity: 'P1',
+        channel: 'moderation',
+        tag: 'AI AUTO-HIDE (18+)',
+        title: 'Gemini Vision Flagged & Auto-Hid Post',
+        fields: [
+          { label: 'Post ID', value: postId },
+          { label: 'Action', value: 'Auto-hidden + queued for review' },
+        ],
+        note,
+        buttons: [{ text: '🛡 Open Moderation', url: `${base}/admin/moderation` }],
+      })
     } else if (aiResult.screenCapture) {
       const note =
         'AI Auto-Moderation: Suspected screen re-photography (Analog Hole / Moire pattern detected)'
@@ -171,6 +185,22 @@ export async function tagAndSavePostVisuals(
         INSERT INTO public.reports (post_id, reporter, reason, note)
         VALUES (${postId}, '0x0000000000000000000000000000000000000000', 'spam', ${note})
       `
+      const base = getSiteBaseUrl()
+      notifyTelegramAsync({
+        severity: 'P1',
+        channel: 'moderation',
+        tag: 'AI ANTI-FRAUD',
+        title: 'Suspected Screen Re-Photography (Analog Hole)',
+        fields: [
+          { label: 'Post ID', value: postId },
+          { label: 'Detection', value: 'Moiré / LCD screen recapture' },
+        ],
+        note,
+        buttons: [
+          { text: '🛡 Open Moderation', url: `${base}/admin/moderation` },
+          { text: '🖼 View Post', url: `${base}/p/${encodeURIComponent(postId)}` },
+        ],
+      })
     }
     return { tagged: true, tags: aiResult.tags }
   }
@@ -1375,7 +1405,7 @@ export async function fetchPostByIdFromDb(id: string): Promise<PostOgSummary | n
 
 let enterpriseAdminPromise: Promise<void> | null = null
 
-async function ensureEnterpriseAdminTables(sql: Sql): Promise<void> {
+export async function ensureEnterpriseAdminTables(sql: Sql): Promise<void> {
   if (!enterpriseAdminPromise) {
     enterpriseAdminPromise = (async () => {
       await sql`

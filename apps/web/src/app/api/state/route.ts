@@ -1,3 +1,11 @@
+import {
+  getExplorerBaseUrl,
+  getSiteBaseUrl,
+  getTelegramAlertPolicy,
+  notifyTelegramAsync,
+  shortAddr,
+  trackAdminAuthFailure,
+} from '@/server/alerts/telegram'
 import { getServerSession, isOnChainAdminOrCurator } from '@/server/auth/session'
 import { applyDbMutation, fetchAppStateFromDb, getSql, type DbMutationPayload } from '@/server/db'
 import { checkRateLimit, clientIpFromRequest } from '@/server/security/rate-limit'
@@ -98,6 +106,7 @@ export async function POST(req: Request) {
   if (payload.type === 'audit.record') {
     const allowed = await isOnChainAdminOrCurator(session.address)
     if (!allowed) {
+      trackAdminAuthFailure(ip, session.address, 'POST /api/state (audit.record)')
       return NextResponse.json(
         { ok: false, code: 'FORBIDDEN_ROLE', error: 'Admin or curator on-chain role required' },
         { status: 403 },
@@ -156,6 +165,125 @@ export async function POST(req: Request) {
     }
 
     await applyDbMutation(payload as DbMutationPayload)
+
+    // Non-blocking Telegram Alert Hooks (P0/P1/P2)
+    const base = getSiteBaseUrl()
+    const explorer = getExplorerBaseUrl()
+
+    if (payload.type === 'post.report') {
+      const isPdpa = payload.reason === 'pdpa'
+      notifyTelegramAsync({
+        severity: isPdpa ? 'P0' : 'P1',
+        channel: isPdpa ? 'critical' : 'moderation',
+        tag: isPdpa ? 'PDPA REPORT' : `REPORT · ${payload.reason.toUpperCase()}`,
+        title: isPdpa ? 'PDPA Takedown Request Received' : 'New Community Moderation Report',
+        fields: [
+          { label: 'Post ID', value: payload.postId },
+          { label: 'Reason', value: payload.reason.toUpperCase() },
+          { label: 'Reporter', value: shortAddr(payload.reporter) },
+        ],
+        note: payload.note,
+        buttons: [
+          { text: '🛡 Open Moderation', url: `${base}/admin/moderation` },
+          { text: '🖼 View Post', url: `${base}/p/${encodeURIComponent(payload.postId)}` },
+        ],
+      })
+    } else if (payload.type === 'audit.record' && payload.entry.category === 'contract') {
+      const e = payload.entry
+      const buttons = [{ text: '📜 Open Audit Log', url: `${base}/admin/audit` }]
+      if (e.txHash && /^0x[a-fA-F0-9]{64}$/.test(e.txHash)) {
+        buttons.unshift({ text: '🔎 View on KubScan', url: `${explorer}/tx/${e.txHash}` })
+      }
+      notifyTelegramAsync({
+        severity: 'P0',
+        channel: 'critical',
+        tag: 'CONTRACT CHANGE',
+        title: e.action,
+        fields: [
+          { label: 'Target', value: e.target },
+          { label: 'Actor', value: shortAddr(e.actor) },
+          ...(e.txHash ? [{ label: 'Tx Hash', value: shortAddr(e.txHash) }] : []),
+        ],
+        note: e.detail,
+        buttons,
+      })
+    } else if (payload.type === 'print.upsert') {
+      const pr = payload.print
+      const latest = pr.history[0]
+      if (
+        latest &&
+        (latest.kind === 'minted' ||
+          latest.kind === 'bought' ||
+          latest.kind === 'offer_accepted' ||
+          latest.kind === 'offer_made')
+      ) {
+        const amountKub = latest.amountKub ?? pr.lastSaleKub ?? pr.askPriceKub ?? 0
+        void getTelegramAlertPolicy()
+          .then((pol) => {
+            if (amountKub < pol.minPrintKub && latest.kind !== 'minted') return
+            const labelMap = {
+              minted: { tag: '1/1 PRINT MINTED', title: `Edition #${pr.tokenId} Minted` },
+              bought: { tag: '1/1 PRINT SOLD', title: `Edition #${pr.tokenId} Sold (Buy Now)` },
+              offer_accepted: {
+                tag: '1/1 PRINT SOLD',
+                title: `Edition #${pr.tokenId} Sold (Offer Accepted)`,
+              },
+              offer_made: {
+                tag: '1/1 PRINT OFFER',
+                title: `New Offer on Edition #${pr.tokenId}`,
+              },
+            } as const
+            const meta =
+              labelMap[latest.kind as 'minted' | 'bought' | 'offer_accepted' | 'offer_made']
+            const buttons = [
+              { text: '🖼 Open Edition', url: `${base}/p/${encodeURIComponent(pr.postId)}` },
+            ]
+            if (latest.txHash && /^0x[a-fA-F0-9]{64}$/.test(latest.txHash)) {
+              buttons.unshift({
+                text: '🔎 View on KubScan',
+                url: `${explorer}/tx/${latest.txHash}`,
+              })
+            }
+            notifyTelegramAsync({
+              severity: 'P1',
+              channel: 'market',
+              tag: meta.tag,
+              title: meta.title,
+              fields: [
+                { label: 'Token ID', value: `#${pr.tokenId} (${pr.postId})` },
+                {
+                  label: 'Amount',
+                  value: amountKub > 0 ? `${amountKub.toFixed(4)} KUB` : 'Offers Only',
+                },
+                { label: 'Actor', value: shortAddr(latest.actor) },
+                { label: 'Owner', value: shortAddr(pr.owner) },
+              ],
+              buttons,
+            })
+          })
+          .catch(() => {})
+      }
+    } else if (payload.type === 'print.preMintOffer') {
+      const offer = payload.offer
+      void getTelegramAlertPolicy()
+        .then((pol) => {
+          if (offer.amountKub < pol.minPrintKub) return
+          notifyTelegramAsync({
+            severity: 'P1',
+            channel: 'market',
+            tag: 'PRE-MINT OFFER',
+            title: 'Collector Pre-Mint Offer Placed',
+            fields: [
+              { label: 'Photo Hash', value: shortAddr(payload.photoHash) },
+              { label: 'Offer', value: `${offer.amountKub.toFixed(4)} KUB` },
+              { label: 'Bidder', value: shortAddr(offer.bidder) },
+            ],
+            buttons: [{ text: '📊 Open Admin', url: `${base}/admin` }],
+          })
+        })
+        .catch(() => {})
+    }
+
     return NextResponse.json({ ok: true })
   } catch (err) {
     return NextResponse.json(
