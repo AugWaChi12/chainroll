@@ -9,6 +9,7 @@ import {
   type PublishableFrame,
 } from '@/features/feed'
 import { getStock, useStockName } from '@/features/film'
+import { VerificationSwarmCanvas } from '@/features/swarm-canvas'
 import {
   countdown,
   developRollOnPage,
@@ -381,6 +382,29 @@ export function RollSheet({ rollId }: { rollId: bigint }) {
                 />
               </div>
               <p className="text-xs text-fg-muted">{t('panel.inTankBody')}</p>
+            </div>
+          )}
+          {(stage === 'developing' ||
+            confirmingProgress !== null ||
+            (hudTask?.kind === 'develop' && hudTask.stage !== 'awaiting-confirm')) && (
+            <div className="mt-4">
+              <VerificationSwarmCanvas
+                state={{
+                  mode: 'darkroom',
+                  confirmingProgress,
+                  txStage:
+                    hudTask?.kind === 'develop' && hudTask.stage !== 'awaiting-confirm'
+                      ? hudTask.stage
+                      : null,
+                  inTank: stage === 'developing',
+                }}
+                rebateLabel={`▸ ${stock.code} · #${String(roll.id)}`}
+                progressNote={
+                  confirmingProgress
+                    ? t('panel.autoConfirmingFrames', confirmingProgress)
+                    : undefined
+                }
+              />
             </div>
           )}
           {stage === 'developed' && (

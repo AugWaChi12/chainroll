@@ -1,6 +1,7 @@
 'use client'
 
 import { useFeedStore } from '@/features/feed'
+import { VerificationSwarmCanvas } from '@/features/swarm-canvas'
 import { activeChain } from '@/features/wallet'
 import { Badge, Button, Input, RebateLabel, TxHash, cn, truncateHash } from '@chainroll/ui'
 import {
@@ -60,11 +61,43 @@ export function VerifyView({ initialHash }: { initialHash?: string }) {
 
   const [hashInput, setHashInput] = useState(initialHash ?? '')
   const [fileName, setFileName] = useState<string | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [sweeping, setSweeping] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<VerifyApiResult | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const sweepTimerRef = useRef<number | null>(null)
+
+  // Always revoke local object URLs to prevent mobile PWA memory leaks
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+    }
+  }, [previewUrl])
+
+  useEffect(() => {
+    return () => {
+      if (sweepTimerRef.current !== null) window.clearTimeout(sweepTimerRef.current)
+    }
+  }, [])
+
+  const triggerSweep = useCallback(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (prefersReduced) {
+      setSweeping(false)
+      return
+    }
+    if (sweepTimerRef.current !== null) window.clearTimeout(sweepTimerRef.current)
+    setSweeping(true)
+    sweepTimerRef.current = window.setTimeout(() => {
+      setSweeping(false)
+      sweepTimerRef.current = null
+    }, 1250)
+  }, [])
 
   const verifyHash = useCallback(
     async (raw: string) => {
@@ -76,6 +109,7 @@ export function VerifyView({ initialHash }: { initialHash?: string }) {
       }
       setError(null)
       setChecking(true)
+      triggerSweep()
       try {
         const res = await fetch(`/api/verify?hash=${encodeURIComponent(clean)}`, {
           cache: 'no-store',
@@ -94,7 +128,7 @@ export function VerifyView({ initialHash }: { initialHash?: string }) {
         setChecking(false)
       }
     },
-    [t],
+    [t, triggerSweep],
   )
 
   useEffect(() => {
@@ -119,6 +153,7 @@ export function VerifyView({ initialHash }: { initialHash?: string }) {
 
   const handleFile = async (file: File) => {
     setFileName(file.name)
+    setPreviewUrl(URL.createObjectURL(file))
     setError(null)
     setChecking(true)
     try {
@@ -199,6 +234,7 @@ export function VerifyView({ initialHash }: { initialHash?: string }) {
         onSubmit={(e) => {
           e.preventDefault()
           setFileName(null)
+          setPreviewUrl(null)
           void verifyHash(hashInput)
         }}
         className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-end"
@@ -228,6 +264,7 @@ export function VerifyView({ initialHash }: { initialHash?: string }) {
               type="button"
               onClick={() => {
                 setFileName(null)
+                setPreviewUrl(null)
                 setHashInput(p.photoHash)
                 void verifyHash(p.photoHash)
               }}
@@ -245,6 +282,29 @@ export function VerifyView({ initialHash }: { initialHash?: string }) {
           className="mb-6 border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger"
         >
           {error}
+        </div>
+      )}
+
+      {/* Live 5-Agent Darkroom Verification Swarm Canvas */}
+      {(checking || sweeping || result || previewUrl) && (
+        <div className="mb-6">
+          <VerificationSwarmCanvas
+            state={{
+              mode: 'verify',
+              checking: checking || sweeping,
+              verified: checking || sweeping ? null : (result?.verified ?? null),
+            }}
+            imageUrl={previewUrl || (result?.verified ? result.imageUrl : null)}
+            hashPreview={hashInput || result?.photoHash || null}
+            rebateLabel={
+              result?.verified
+                ? `▸ ${frameMark(result.frame)} · ${result.filmName}`
+                : fileName
+                  ? fileName.slice(0, 28)
+                  : undefined
+            }
+            onReplay={result ? triggerSweep : undefined}
+          />
         </div>
       )}
 

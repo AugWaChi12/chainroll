@@ -1335,5 +1335,38 @@
         "confirmBtn": "Confirm block"
       }
     }
+  },
+  "swarm": {
+    "title": "Darkroom Lab Swarm",
+    "labHeader": "35mm Darkroom Inspection Lab",
+    "replay": "Replay sweep",
+    "negativePlaceholder": "Drop a photo or paste a 0x… hash to inspect",
+    "agents": {
+      "kubHash": "KUB-Hash",
+      "opticsCheck": "Optics-Check",
+      "filmLab": "Film-Lab",
+      "vaultSync": "Vault-Sync",
+      "qaCheck": "QA-Check"
+    },
+    "badge": {
+      "liveDemoChecking": "LIVE DEMO · CHECKING",
+      "liveDemoVerified": "LIVE DEMO · VERIFIED 35MM",
+      "checking": "INSPECTING FRAME",
+      "autoConfirming": "AUTO-CONFIRMING SHOTS",
+      "developing": "DEVELOPING IN TANK",
+      "verified": "VERIFIED ON KUB CHAIN",
+      "mismatch": "HASH MISMATCH",
+      "rejected": "SIGNATURE CANCELLED",
+      "standby": "LAB READY"
+    },
+    "callout": {
+      "ready": "Awaiting 35mm frame",
+      "checking": "Verifying keccak256 & optics…",
+      "autoConfirming": "Auto-confirming pending shots on KUB Chain…",
+      "developing": "Sealing roll & developing film…",
+      "verified": "✓ ON-CHAIN MATCH · REAL 35MM",
+      "mismatch": "✕ HASH MISMATCH / NOT ON CHAIN",
+      "rejected": "Signature cancelled — roll is safe"
+    }
   }
 }

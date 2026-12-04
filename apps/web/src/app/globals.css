@@ -3,3 +3,132 @@
 
 /* scan the shared UI package for class names */
 @source '../../../../packages/ui/src';
+
+/* ============================================================================
+ * ChainRoll Verification Swarm Canvas — GPU-composited deterministic keyframes
+ * Uses transform: translate3d + opacity only (0 layout thrash, < 2KB CSS)
+ * ========================================================================== */
+
+@keyframes cr-swarm-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(26px, 18px, 0);
+  }
+  55% {
+    transform: translate3d(-12px, 34px, 0);
+  }
+  80% {
+    transform: translate3d(14px, -10px, 0);
+  }
+}
+
+@keyframes cr-swarm-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  30% {
+    transform: translate3d(-28px, 20px, 0);
+  }
+  65% {
+    transform: translate3d(-10px, -22px, 0);
+  }
+  85% {
+    transform: translate3d(14px, 10px, 0);
+  }
+}
+
+@keyframes cr-swarm-c {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  35% {
+    transform: translate3d(24px, -22px, 0);
+  }
+  70% {
+    transform: translate3d(-16px, -8px, 0);
+  }
+}
+
+@keyframes cr-swarm-d {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  28% {
+    transform: translate3d(-22px, -18px, 0);
+  }
+  62% {
+    transform: translate3d(16px, -26px, 0);
+  }
+}
+
+@keyframes cr-swarm-qa {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-14px, -12px, 0);
+  }
+  50% {
+    transform: translate3d(10px, 6px, 0);
+  }
+  78% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cr-swarm-scan {
+  0% {
+    transform: translate3d(0, -100%, 0);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(0, 420%, 0);
+    opacity: 0;
+  }
+}
+
+.cr-swarm-a {
+  animation: cr-swarm-a 9.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.cr-swarm-b {
+  animation: cr-swarm-b 10.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.cr-swarm-c {
+  animation: cr-swarm-c 8.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.cr-swarm-d {
+  animation: cr-swarm-d 11.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.cr-swarm-qa {
+  animation: cr-swarm-qa 7.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.cr-swarm-scan {
+  animation: cr-swarm-scan 1.6s linear infinite;
+}
+.cr-swarm-paused,
+.cr-swarm-paused * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-swarm-a,
+  .cr-swarm-b,
+  .cr-swarm-c,
+  .cr-swarm-d,
+  .cr-swarm-qa,
+  .cr-swarm-scan {
+    animation: none !important;
+    transform: none !important;
+  }
+}

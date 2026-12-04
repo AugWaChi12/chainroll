@@ -1344,5 +1344,38 @@
     "cancel": "ยกเลิก",
     "prevPage": "หน้าก่อน",
     "nextPage": "หน้าถัดไป"
+  },
+  "swarm": {
+    "title": "Darkroom Lab Swarm",
+    "labHeader": "ห้องแล็บตรวจความแท้ฟิล์ม 35mm",
+    "replay": "เล่นซ้ำ",
+    "negativePlaceholder": "วางไฟล์รูปหรือแฮช 0x… เพื่อให้แล็บตรวจสอบ",
+    "agents": {
+      "kubHash": "KUB-Hash",
+      "opticsCheck": "Optics-Check",
+      "filmLab": "Film-Lab",
+      "vaultSync": "Vault-Sync",
+      "qaCheck": "QA-Check"
+    },
+    "badge": {
+      "liveDemoChecking": "LIVE DEMO · กำลังตรวจ",
+      "liveDemoVerified": "LIVE DEMO · ฟิล์มแท้ 35MM",
+      "checking": "กำลังตรวจเฟรม",
+      "autoConfirming": "ยืนยันบล็อกอัตโนมัติ",
+      "developing": "กำลังล้างในถังน้ำยา",
+      "verified": "ยืนยันแท้บน KUB CHAIN",
+      "mismatch": "แฮชไม่ตรงกับเชน",
+      "rejected": "ยกเลิกการเซ็น",
+      "standby": "แล็บพร้อมตรวจ"
+    },
+    "callout": {
+      "ready": "รอรับเฟรมฟิล์ม 35mm",
+      "checking": "กำลังตรวจ keccak256 & ความแท้…",
+      "autoConfirming": "กำลังยืนยันเฟรมค้างลง KUB Chain…",
+      "developing": "กำลังปิดม้วนและล้างฟิล์มในน้ำยา…",
+      "verified": "✓ ตรงบล็อก KUB · ฟิล์มแท้ 35MM",
+      "mismatch": "✕ แฮชไม่ตรง / ไม่พบหลักฐานบนเชน",
+      "rejected": "ยกเลิกเซ็นกระเป๋า — ฟิล์มยังปลอดภัย"
+    }
   }
 }

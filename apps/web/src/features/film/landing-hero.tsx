@@ -1,5 +1,6 @@
 'use client'
 
+import { VerificationSwarmCanvas } from '@/features/swarm-canvas'
 import { Button, RebateLabel, cn } from '@chainroll/ui'
 import { ArrowRight } from 'lucide-react'
 import type { Route } from 'next'
@@ -30,6 +31,7 @@ export function LandingInteractive() {
   const [stockId, setStockId] = useState<number>(1)
   const [sceneIdx, setSceneIdx] = useState<number>(0)
   const [splitPct, setSplitPct] = useState<number>(100)
+  const [sliderActive, setSliderActive] = useState<boolean>(false)
 
   const stock = FILM_STOCKS.find((s) => s.id === stockId) ?? FILM_STOCKS[0]!
   const activeFrame = SHOWCASE_FRAMES[sceneIdx] ?? SHOWCASE_FRAMES[0]!
@@ -101,6 +103,14 @@ export function LandingInteractive() {
                 splitSide="film-left"
                 className="size-full object-cover"
               />
+              {splitPct === 100 && (
+                <VerificationSwarmCanvas
+                  overlayOnly
+                  state={{ mode: 'showcase' }}
+                  paused={sliderActive}
+                  rebateLabel={`▸ ${activeFrame.frame} · ${stock.code}`}
+                />
+              )}
             </div>
 
             {/* Minimal RAW ↔ FILM comparison slider */}
@@ -111,6 +121,9 @@ export function LandingInteractive() {
                 min={0}
                 max={100}
                 value={splitPct}
+                onPointerDown={() => setSliderActive(true)}
+                onPointerUp={() => setSliderActive(false)}
+                onBlur={() => setSliderActive(false)}
                 onChange={(e) => setSplitPct(Number(e.target.value))}
                 aria-label={t('splitSlider')}
                 className="h-1 w-full cursor-ew-resize accent-[var(--frame)]"
