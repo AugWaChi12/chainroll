@@ -1,6 +1,7 @@
 'use client'
 
 import { FilmRenderer, getStock, useStockName } from '@/features/film'
+import { photoStore } from '@/features/roll'
 import { ConnectSheet, activeChain, useWallet } from '@/features/wallet'
 import { Badge, Button, EmptyState, RebateLabel, TxHash, cn, truncateHash } from '@chainroll/ui'
 import {
@@ -10,6 +11,7 @@ import {
   Download,
   Flag,
   Heart,
+  Loader2,
   Share2,
   ShieldCheck,
   Trash2,
@@ -30,7 +32,7 @@ export function PostDetailView({ postId }: { postId: string }) {
   const format = useFormatter()
   const router = useRouter()
   const stockName = useStockName()
-  const { address } = useWallet()
+  const { address, authenticated, signIn } = useWallet()
   const { posts } = useFeedStore()
   const { prints } = usePrintMarketStore()
 
@@ -38,6 +40,7 @@ export function PostDetailView({ postId }: { postId: string }) {
   const [reportOpen, setReportOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const [reportedToast, setReportedToast] = useState(false)
+  const [downloading, setDownloading] = useState(false)
 
   const post = posts.find((p) => p.id === postId)
 
@@ -75,52 +78,89 @@ export function PostDetailView({ postId }: { postId: string }) {
     : undefined
 
   const handleDownload = async () => {
-    if (!canDownload) return
-    const filename = `chainroll-${stock.code.toLowerCase().replace(/\s+/g, '-')}-r${post.rollId}-f${post.frame}`
-    const triggerDownload = (href: string, ext: string) => {
+    if (!canDownload || downloading) return
+    setDownloading(true)
+    const filename = `chainroll-original-${stock.code.toLowerCase().replace(/\s+/g, '-')}-r${post.rollId}-f${post.frame}`
+    const triggerBlobDownload = (blob: Blob) => {
+      const ext = blob.type.includes('jpeg') || blob.type.includes('jpg') ? 'jpg' : 'webp'
+      const objUrl = URL.createObjectURL(blob)
       const a = document.createElement('a')
-      a.href = href
+      a.href = objUrl
       a.download = `${filename}.${ext}`
+      document.body.appendChild(a)
       a.click()
+      a.remove()
+      window.setTimeout(() => URL.revokeObjectURL(objUrl), 1000)
     }
 
-    // Prefer 60-second signed private R2 master download when configured
     try {
-      const dlRes = await window.fetch(`/api/prints/${post.photoHash}/download`, {
+      // 1. Instant local fast-path: if the untouched original master is in this device's IndexedDB
+      try {
+        const localRows = await photoStore.listRoll(`${activeChain.id}:${post.rollId}`)
+        const match = localRows.find(
+          (r) => r.hash.toLowerCase() === post.photoHash.toLowerCase() && r.blob.size > 0,
+        )
+        if (match) {
+          triggerBlobDownload(match.blob)
+          return
+        }
+      } catch {
+        // ignore IndexedDB errors and fetch from Private R2
+      }
+
+      // 2. Ensure SIWE session so Private R2 master download never silently 401s into watermarked fallback
+      if (!authenticated) {
+        const signedIn = await signIn()
+        if (!signedIn) return
+      }
+
+      // 3. Stream the clean unwatermarked original directly from Private R2 (`chainroll-private`)
+      let dlRes = await window.fetch(`/api/prints/${post.photoHash}/download`, {
         cache: 'no-store',
       })
+      if (dlRes.status === 401) {
+        const signedIn = await signIn()
+        if (!signedIn) return
+        dlRes = await window.fetch(`/api/prints/${post.photoHash}/download`, {
+          cache: 'no-store',
+        })
+      }
       if (dlRes.ok) {
-        const dlData = (await dlRes.json()) as { ok?: boolean; url?: string }
-        if (dlData.ok && dlData.url) {
-          triggerDownload(dlData.url, 'webp')
+        const masterBlob = await dlRes.blob()
+        if (masterBlob.size > 0) {
+          triggerBlobDownload(masterBlob)
           return
         }
       }
-    } catch {
-      // fallback to local / public source below
-    }
 
-    if (post.imageDataUrl) {
-      triggerDownload(post.imageDataUrl, 'webp')
-      return
-    }
-
-    const img = new Image()
-    img.src = `/samples/${post.scene ?? 'nature'}.jpg`
-    await new Promise<void>((resolve) => {
-      img.onload = () => resolve()
-      img.onerror = () => resolve()
-    })
-    if (!img.naturalWidth) return
-    try {
-      const canvas = document.createElement('canvas')
-      const renderer = new FilmRenderer(canvas, { preserveDrawingBuffer: true })
-      renderer.setSize(img.naturalWidth, img.naturalHeight)
-      renderer.render(img, stock.look, { seed: 0.42 })
-      triggerDownload(canvas.toDataURL('image/jpeg', 0.94), 'jpg')
-      renderer.dispose()
-    } catch {
-      triggerDownload(img.src, 'jpg')
+      // 4. Fallback only for built-in sample posts with no private R2 master
+      if (!post.imageDataUrl) {
+        const img = new Image()
+        img.src = `/samples/${post.scene ?? 'nature'}.jpg`
+        await new Promise<void>((resolve) => {
+          img.onload = () => resolve()
+          img.onerror = () => resolve()
+        })
+        if (!img.naturalWidth) return
+        try {
+          const canvas = document.createElement('canvas')
+          const renderer = new FilmRenderer(canvas, { preserveDrawingBuffer: true })
+          renderer.setSize(img.naturalWidth, img.naturalHeight)
+          renderer.render(img, stock.look, { seed: 0.42 })
+          const blob = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob(resolve, 'image/jpeg', 0.94),
+          )
+          renderer.dispose()
+          if (blob) {
+            triggerBlobDownload(blob)
+            return
+          }
+        } catch {
+          // ignore render failure
+        }
+      }
+    } finally {
+      setDownloading(false)
     }
   }
 
@@ -217,8 +257,13 @@ export function PostDetailView({ postId }: { postId: string }) {
               </Button>
 
               {canDownload && (
-                <Button variant="secondary" size="sm" onClick={() => void handleDownload()}>
-                  <Download />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={downloading}
+                  onClick={() => void handleDownload()}
+                >
+                  {downloading ? <Loader2 className="animate-spin" /> : <Download />}
                   {t('detail.download')}
                 </Button>
               )}
